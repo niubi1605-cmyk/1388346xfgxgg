@@ -2,480 +2,532 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>剧集播放器</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>本地短链接 · AES-256 加密</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#000;font-family:sans-serif;overflow:hidden}
-.player{position:relative;width:100%;max-width:900px;margin:0 auto;background:#000;aspect-ratio:16/9;overflow:hidden}
-.player.fullscreen{position:fixed;top:0;left:0;width:100vw;height:100dvh;z-index:9999;max-width:none;aspect-ratio:auto}
-video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+  :root {
+    --bg: #fafafa;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --sub: #777;
+    --border: #e2e2e2;
+    --accent: #2563eb;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 72px 24px 24px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px;
+    width: 100%;
+    max-width: 520px;
+  }
+  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 24px; padding-right: 36px; }
+  label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; margin-top: 16px; }
+  input[type="url"], input[type="password"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s;
+  }
+  input:focus { border-color: var(--accent); }
+  .hint { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
+  button {
+    width: 100%;
+    margin-top: 24px;
+    padding: 11px;
+    background: var(--text);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .result { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); display: none; }
+  .result.show { display: block; }
+  .result input { background: #f5f5f5; color: var(--sub); font-size: 13px; cursor: text; }
+  .msg { font-size: 13px; margin-top: 12px; line-height: 1.5; }
+  .msg.ok { color: #16a34a; }
+  .msg.err { color: var(--danger); }
+  .gate { text-align: center; }
+  .gate .countdown { font-size: 56px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); margin: 20px 0; }
+  .gate .countdown.done { font-size: 20px; color: var(--text); }
+  .gate .dest { font-size: 12px; color: var(--sub); word-break: break-all; margin-top: 8px; }
+  .hidden { display: none !important; }
 
-.overlay{position:absolute;inset:0;z-index:10}
-
-.controls{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.8));padding:12px 16px;display:flex;align-items:center;gap:12px;color:#fff;z-index:20}
-.ctrl-btn{background:none;border:none;color:#fff;font-size:16px;cursor:pointer;padding:6px 10px;border-radius:4px;touch-action:manipulation}
-.ctrl-btn:hover{background:rgba(255,255,255,.2)}
-
-/* 修复②：进度条加大可点击/可拖动热区（原来只有 4px 高，很难点中） */
-.progress{flex:1;height:22px;position:relative;cursor:pointer;touch-action:none}
-.progress::before{content:"";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:4px;background:rgba(255,255,255,.3);border-radius:2px}
-.progress-fill{position:absolute;left:0;top:50%;transform:translateY(-50%);height:4px;background:#ff6b00;border-radius:2px;width:0%;pointer-events:none}
-.progress-fill::after{content:"";position:absolute;right:-6px;top:50%;transform:translateY(-50%);width:12px;height:12px;border-radius:50%;background:#ff6b00;opacity:0;transition:opacity .15s}
-.progress:hover .progress-fill::after,.progress:active .progress-fill::after{opacity:1}
-
-.time{font-size:12px;white-space:nowrap}
-
-/* 修复①：菜单按钮层级提到剧集面板之上，面板打开时依然可点 */
-.menu-dots{position:absolute;top:12px;right:12px;z-index:36}
-.menu-pop{position:absolute;top:40px;right:12px;background:rgba(0,0,0,.95);border-radius:8px;padding:8px 0;min-width:140px;z-index:40;display:none;flex-direction:column}
-.menu-pop.show{display:flex}
-.menu-item{background:none;border:none;color:#fff;text-align:left;padding:10px 16px;cursor:pointer;font-size:14px;white-space:nowrap}
-.menu-item:hover{background:rgba(255,255,255,.15)}
-
-.episode-panel{position:absolute;top:0;left:0;right:0;bottom:60px;background:rgba(0,0,0,.96);z-index:35;display:none;flex-direction:column;padding:20px}
-.episode-panel.show{display:flex}
-.ep-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.ep-head h3{color:#fff;font-size:16px}
-.ep-close{background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:2px 10px;border-radius:4px;line-height:1.4}
-.ep-close:hover{background:rgba(255,255,255,.2)}
-.ep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:10px;overflow-y:auto;margin-top:10px;padding-right:4px}
-
-.ep-btn{background:#222;color:#fff;border:1px solid #444;border-radius:6px;padding:12px 0;cursor:pointer;font-size:14px;position:relative}
-.ep-btn.vip{border-color:#ff6b00;color:#ff6b00}
-.ep-btn.vip::after{content:"🔒";position:absolute;top:2px;right:4px;font-size:10px}
-.ep-btn.unlocked{background:#1a5d1a;color:#fff;border-color:#2d8a2d}
-/* 修复③：active 放在最后，避免被 vip/unlocked 覆盖 */
-.ep-btn.active{background:#ff6b00;color:#fff;border-color:#ff6b00}
-
-.ep-tag{position:absolute;top:8px;left:12px;background:#ff6b00;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;z-index:20}
-
-.modal{position:absolute;inset:0;background:rgba(0,0,0,.85);z-index:50;display:none;align-items:center;justify-content:center}
-.modal.show{display:flex}
-.modal-box{background:#222;padding:24px;border-radius:12px;text-align:center;min-width:280px}
-.modal-box h3{color:#fff;margin-bottom:12px}
-.modal-box input{width:100%;padding:10px;border-radius:6px;border:none;font-size:16px;margin-bottom:12px;outline:none}
-.modal-box button{background:#ff6b00;color:#fff;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-size:14px;margin:4px}
-
-.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.88);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80%;text-align:center}
-.toast.show{opacity:1}
+  /* ===== 右上角菜单 ===== */
+  .menu-wrap { position: fixed; top: 16px; right: 16px; z-index: 100; }
+  .dots {
+    width: 40px; height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 50%;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .dots:hover { background: #f0f0f0; }
+  .menu-panel {
+    position: absolute;
+    top: 48px;
+    right: 0;
+    width: 300px;
+    max-width: calc(100vw - 32px);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.12);
+    padding: 20px;
+    text-align: left;
+  }
+  .menu-panel h3 {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text);
+    margin-bottom: 6px;
+    letter-spacing: .02em;
+  }
+  .menu-panel h3 + p, .menu-panel h3 + ul { margin-bottom: 18px; }
+  .menu-panel h3:last-of-type + ul { margin-bottom: 0; }
+  .menu-panel p, .menu-panel li {
+    font-size: 12.5px;
+    color: var(--sub);
+    line-height: 1.65;
+  }
+  .menu-panel ul { list-style: none; }
+  .menu-panel li { margin-bottom: 6px; }
+  .menu-panel li b { color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
-<div class="player" id="player">
-  <video id="video" playsinline webkit-playsinline preload="metadata"></video>
-  <div class="overlay" id="overlay"></div>
-  <div class="ep-tag" id="epTag">第 1 集</div>
 
-  <div class="menu-dots">
-    <button class="ctrl-btn" id="menuBtn" style="font-size:20px">⋮</button>
-    <div class="menu-pop" id="menuPop">
-      <button class="menu-item" id="miEp">更多内容（剧集）</button>
-      <button class="menu-item" id="miUnlock">解锁 VIP 剧集</button>
-      <button class="menu-item" id="miPrev">上一集 (P)</button>
-      <button class="menu-item" id="miNext">下一集 (N)</button>
-    </div>
+<!-- ===== 右上角三个点菜单 ===== -->
+<div class="menu-wrap">
+  <button class="dots" id="dotsBtn" aria-label="菜单" aria-expanded="false">⋯</button>
+  <div class="menu-panel" id="menuPanel" hidden>
+    <h3>网站介绍</h3>
+    <p>所有计算都在你的浏览器内完成，不经过任何服务器，不上传、不记录、不追踪。目标网址使用 <b>AES-256-GCM</b> 加密后嵌入链接；密码模式下密钥由你的密码经 <b>PBKDF2-HMAC-SHA-256（600,000 次迭代）</b> 派生，链接本身不含密码或密码哈希。</p>
+    <h3>更新日志</h3>
+    <ul>
+      <li><b>v2.0</b> — 全站升级 AES-256-GCM 认证加密；密码模式改为 PBKDF2 高迭代派生；去除第三方 CDN 依赖，改用原生压缩流；新增右上角菜单。</li>
+      <li><b>v1.0</b> — 初版：本地生成链接、密码门禁、5 秒防人机等待。</li>
+    </ul>
   </div>
+</div>
 
-  <div class="controls">
-    <button class="ctrl-btn" id="btnPlay">▶</button>
-    <div class="progress" id="progress"><div class="progress-fill" id="progressFill"></div></div>
-    <span class="time" id="time">00:00 / 00:00</span>
-    <button class="ctrl-btn" id="btnFs">⛶</button>
+<!-- ========== 生成界面 ========== -->
+<div id="createView" class="card">
+  <h1>本地短链接</h1>
+  <label for="dest">目标网址</label>
+  <input type="url" id="dest" placeholder="https://example.com/很长的路径..." autocomplete="off">
+  <label for="pwd">访问密码（可选）</label>
+  <input type="password" id="pwd" placeholder="留空则无密码" autocomplete="off">
+  <p class="hint">密码仅用于本地派生密钥，不会上传，也不会写入链接。目标网址加密后嵌入链接，全程浏览器内处理。</p>
+  <button id="genBtn">加密并生成链接</button>
+  <div id="result" class="result">
+    <label>你的链接</label>
+    <input type="text" id="shortUrl" readonly>
+    <button class="secondary" id="copyBtn" style="margin-top:10px;">复制链接</button>
+    <p id="resultMsg" class="msg"></p>
   </div>
+</div>
 
-  <div class="episode-panel" id="epPanel">
-    <div class="ep-head">
-      <h3>剧集列表</h3>
-      <button class="ep-close" id="epClose" aria-label="关闭">✕</button>
-    </div>
-    <div class="ep-grid" id="epGrid"></div>
-  </div>
+<!-- ========== 密码门禁界面 ========== -->
+<div id="gateView" class="card gate hidden">
+  <h1>受密码保护</h1>
+  <p class="hint">输入密码后解密并继续访问。</p>
+  <input type="password" id="gatePwd" placeholder="请输入密码" style="margin-top:16px;">
+  <button id="unlockBtn">验证</button>
+  <p id="gateMsg" class="msg err"></p>
+</div>
 
-  <div class="modal" id="modal">
-    <div class="modal-box">
-      <h3>解锁 VIP 剧集</h3>
-      <input type="password" id="codeInput" placeholder="请输入解锁码">
-      <div><button id="codeOk">确认</button><button id="codeCancel">取消</button></div>
-      <div id="codeMsg" style="color:#ff4444;margin-top:8px;font-size:12px"></div>
-    </div>
-  </div>
-
-  <div class="toast" id="toast"></div>
+<!-- ========== 5 秒等待界面 ========== -->
+<div id="waitView" class="card gate hidden">
+  <h1>请稍候</h1>
+  <div id="countdown" class="countdown">5</div>
+  <p class="hint">即将前往目标页面</p>
+  <p id="destPreview" class="dest"></p>
 </div>
 
 <script>
-const TOTAL_EP = 100, FREE_EP = 10, VIP_CODE = '333088825520';
+(function () {
+  'use strict';
 
-const EPISODE_URLS = [
-  /* 第   1 集 · 免费 */ 'https://你的域名/ep1.m3u8',
-  /* 第   2 集 · 免费 */ 'https://你的域名/ep2.m3u8',
-  /* 第   3 集 · 免费 */ 'https://你的域名/ep3.m3u8',
-  /* 第   4 集 · 免费 */ 'https://你的域名/ep4.m3u8',
-  /* 第   5 集 · 免费 */ 'https://你的域名/ep5.m3u8',
-  /* 第   6 集 · 免费 */ 'https://你的域名/ep6.m3u8',
-  /* 第   7 集 · 免费 */ 'https://你的域名/ep7.m3u8',
-  /* 第   8 集 · 免费 */ 'https://你的域名/ep8.m3u8',
-  /* 第   9 集 · 免费 */ 'https://你的域名/ep9.m3u8',
-  /* 第  10 集 · 免费 */ 'https://你的域名/ep10.m3u8',
-  /* 汉服 · VIP  */ 'https://filehuoshan.shuidi.cn/file/upload/files_3/12/f0/36/15/12f036156c69dcaae39186381d18a586.mp4/video_1792292700443_3bd127b89bd22b08.mp4',
-  /* 第  12 集 · VIP  */ 'https://你的域名/ep12.m3u8',
-  /* 第  13 集 · VIP  */ 'https://你的域名/ep13.m3u8',
-  /* 第  14 集 · VIP  */ 'https://你的域名/ep14.m3u8',
-  /* 第  15 集 · VIP  */ 'https://你的域名/ep15.m3u8',
-  /* 第  16 集 · VIP  */ 'https://你的域名/ep16.m3u8',
-  /* 第  17 集 · VIP  */ 'https://你的域名/ep17.m3u8',
-  /* 第  18 集 · VIP  */ 'https://你的域名/ep18.m3u8',
-  /* 第  19 集 · VIP  */ 'https://你的域名/ep19.m3u8',
-  /* 第  20 集 · VIP  */ 'https://你的域名/ep20.m3u8',
-  /* 第  21 集 · VIP  */ 'https://你的域名/ep21.m3u8',
-  /* 第  22 集 · VIP  */ 'https://你的域名/ep22.m3u8',
-  /* 第  23 集 · VIP  */ 'https://你的域名/ep23.m3u8',
-  /* 第  24 集 · VIP  */ 'https://你的域名/ep24.m3u8',
-  /* 第  25 集 · VIP  */ 'https://你的域名/ep25.m3u8',
-  /* 第  26 集 · VIP  */ 'https://你的域名/ep26.m3u8',
-  /* 第  27 集 · VIP  */ 'https://你的域名/ep27.m3u8',
-  /* 第  28 集 · VIP  */ 'https://你的域名/ep28.m3u8',
-  /* 第  29 集 · VIP  */ 'https://你的域名/ep29.m3u8',
-  /* 第  30 集 · VIP  */ 'https://你的域名/ep30.m3u8',
-  /* 第  31 集 · VIP  */ 'https://你的域名/ep31.m3u8',
-  /* 第  32 集 · VIP  */ 'https://你的域名/ep32.m3u8',
-  /* 第  33 集 · VIP  */ 'https://你的域名/ep33.m3u8',
-  /* 第  34 集 · VIP  */ 'https://你的域名/ep34.m3u8',
-  /* 第  35 集 · VIP  */ 'https://你的域名/ep35.m3u8',
-  /* 第  36 集 · VIP  */ 'https://你的域名/ep36.m3u8',
-  /* 第  37 集 · VIP  */ 'https://你的域名/ep37.m3u8',
-  /* 第  38 集 · VIP  */ 'https://你的域名/ep38.m3u8',
-  /* 第  39 集 · VIP  */ 'https://你的域名/ep39.m3u8',
-  /* 第  40 集 · VIP  */ 'https://你的域名/ep40.m3u8',
-  /* 第  41 集 · VIP  */ 'https://你的域名/ep41.m3u8',
-  /* 第  42 集 · VIP  */ 'https://你的域名/ep42.m3u8',
-  /* 第  43 集 · VIP  */ 'https://你的域名/ep43.m3u8',
-  /* 第  44 集 · VIP  */ 'https://你的域名/ep44.m3u8',
-  /* 第  45 集 · VIP  */ 'https://你的域名/ep45.m3u8',
-  /* 第  46 集 · VIP  */ 'https://你的域名/ep46.m3u8',
-  /* 第  47 集 · VIP  */ 'https://你的域名/ep47.m3u8',
-  /* 第  48 集 · VIP  */ 'https://你的域名/ep48.m3u8',
-  /* 第  49 集 · VIP  */ 'https://你的域名/ep49.m3u8',
-  /* 第  50 集 · VIP  */ 'https://你的域名/ep50.m3u8',
-  /* 第  51 集 · VIP  */ 'https://你的域名/ep51.m3u8',
-  /* 第  52 集 · VIP  */ 'https://你的域名/ep52.m3u8',
-  /* 第  53 集 · VIP  */ 'https://你的域名/ep53.m3u8',
-  /* 第  54 集 · VIP  */ 'https://你的域名/ep54.m3u8',
-  /* 第  55 集 · VIP  */ 'https://你的域名/ep55.m3u8',
-  /* 第  56 集 · VIP  */ 'https://你的域名/ep56.m3u8',
-  /* 第  57 集 · VIP  */ 'https://你的域名/ep57.m3u8',
-  /* 第  58 集 · VIP  */ 'https://你的域名/ep58.m3u8',
-  /* 第  59 集 · VIP  */ 'https://你的域名/ep59.m3u8',
-  /* 第  60 集 · VIP  */ 'https://你的域名/ep60.m3u8',
-  /* 第  61 集 · VIP  */ 'https://你的域名/ep61.m3u8',
-  /* 第  62 集 · VIP  */ 'https://你的域名/ep62.m3u8',
-  /* 第  63 集 · VIP  */ 'https://你的域名/ep63.m3u8',
-  /* 第  64 集 · VIP  */ 'https://你的域名/ep64.m3u8',
-  /* 第  65 集 · VIP  */ 'https://你的域名/ep65.m3u8',
-  /* 第  66 集 · VIP  */ 'https://你的域名/ep66.m3u8',
-  /* 第  67 集 · VIP  */ 'https://你的域名/ep67.m3u8',
-  /* 第  68 集 · VIP  */ 'https://你的域名/ep68.m3u8',
-  /* 第  69 集 · VIP  */ 'https://你的域名/ep69.m3u8',
-  /* 第  70 集 · VIP  */ 'https://你的域名/ep70.m3u8',
-  /* 第  71 集 · VIP  */ 'https://你的域名/ep71.m3u8',
-  /* 第  72 集 · VIP  */ 'https://你的域名/ep72.m3u8',
-  /* 第  73 集 · VIP  */ 'https://你的域名/ep73.m3u8',
-  /* 第  74 集 · VIP  */ 'https://你的域名/ep74.m3u8',
-  /* 第  75 集 · VIP  */ 'https://你的域名/ep75.m3u8',
-  /* 第  76 集 · VIP  */ 'https://你的域名/ep76.m3u8',
-  /* 第  77 集 · VIP  */ 'https://你的域名/ep77.m3u8',
-  /* 第  78 集 · VIP  */ 'https://你的域名/ep78.m3u8',
-  /* 第  79 集 · VIP  */ 'https://你的域名/ep79.m3u8',
-  /* 第  80 集 · VIP  */ 'https://你的域名/ep80.m3u8',
-  /* 第  81 集 · VIP  */ 'https://你的域名/ep81.m3u8',
-  /* 第  82 集 · VIP  */ 'https://你的域名/ep82.m3u8',
-  /* 第  83 集 · VIP  */ 'https://你的域名/ep83.m3u8',
-  /* 第  84 集 · VIP  */ 'https://你的域名/ep84.m3u8',
-  /* 第  85 集 · VIP  */ 'https://你的域名/ep85.m3u8',
-  /* 第  86 集 · VIP  */ 'https://你的域名/ep86.m3u8',
-  /* 第  87 集 · VIP  */ 'https://你的域名/ep87.m3u8',
-  /* 第  88 集 · VIP  */ 'https://你的域名/ep88.m3u8',
-  /* 第  89 集 · VIP  */ 'https://你的域名/ep89.m3u8',
-  /* 第  90 集 · VIP  */ 'https://你的域名/ep90.m3u8',
-  /* 第  91 集 · VIP  */ 'https://你的域名/ep91.m3u8',
-  /* 第  92 集 · VIP  */ 'https://你的域名/ep92.m3u8',
-  /* 第  93 集 · VIP  */ 'https://你的域名/ep93.m3u8',
-  /* 第  94 集 · VIP  */ 'https://你的域名/ep94.m3u8',
-  /* 第  95 集 · VIP  */ 'https://你的域名/ep95.m3u8',
-  /* 第  96 集 · VIP  */ 'https://你的域名/ep96.m3u8',
-  /* 第  97 集 · VIP  */ 'https://你的域名/ep97.m3u8',
-  /* 第  98 集 · VIP  */ 'https://你的域名/ep98.m3u8',
-  /* 第  99 集 · VIP  */ 'https://你的域名/ep99.m3u8',
-  /* 第 100 集 · VIP  */ 'https://你的域名/ep100.m3u8'
-];
+  var PBKDF2_ITER = 600000;
+  var SALT_LEN = 16;
+  var IV_LEN = 12;
+  var WAIT_SECONDS = 5;
 
-let cur = 1, vip = false, hls = null, seeking = false, toastTimer = null;
+  // ---------- DOM ----------
+  var createView  = document.getElementById('createView');
+  var gateView    = document.getElementById('gateView');
+  var waitView    = document.getElementById('waitView');
+  var destInput   = document.getElementById('dest');
+  var pwdInput    = document.getElementById('pwd');
+  var genBtn      = document.getElementById('genBtn');
+  var resultBox   = document.getElementById('result');
+  var shortUrlIn  = document.getElementById('shortUrl');
+  var copyBtn     = document.getElementById('copyBtn');
+  var resultMsg   = document.getElementById('resultMsg');
+  var gatePwd     = document.getElementById('gatePwd');
+  var unlockBtn   = document.getElementById('unlockBtn');
+  var gateMsg     = document.getElementById('gateMsg');
+  var countdownEl = document.getElementById('countdown');
+  var destPreview = document.getElementById('destPreview');
+  var dotsBtn     = document.getElementById('dotsBtn');
+  var menuPanel   = document.getElementById('menuPanel');
 
-const $ = id => document.getElementById(id);
-const video = $('video');
-const player = $('player');
-const progressEl = $('progress');
-
-/* ---------- VIP 状态 ---------- */
-vip = true;
-
-/* ---------- 渲染剧集网格 ---------- */
-(function buildGrid() {
-  const grid = $('epGrid');
-  const frag = document.createDocumentFragment();
-  for (let i = 1; i <= TOTAL_EP; i++) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'ep-btn';
-    b.dataset.ep = String(i);
-    b.textContent = i;
-    b.addEventListener('click', () => switchEp(i));
-    frag.appendChild(b);
+  // ---------- base64url 工具 ----------
+  function b64u(bytes) {
+    var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    var bin = '';
+    for (var i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
-  grid.appendChild(frag);
-})();
+  function fromB64u(str) {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    var bin = atob(str);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
 
-/* ---------- UI 刷新（修复③：不再用 className 覆盖 active） ---------- */
-function updateUI() {
-  $('epTag').textContent = `第 ${cur} 集`;
-  document.querySelectorAll('.ep-btn').forEach(b => {
-    const n = Number(b.dataset.ep);
-    b.classList.toggle('active', n === cur);
-    b.classList.toggle('vip', n > FREE_EP && !vip);
-    b.classList.toggle('unlocked', n > FREE_EP && vip);
-  });
-}
+  // ---------- PBKDF2 派生 AES-256 密钥 ----------
+  function deriveKey(password, salt, iterations) {
+    var enc = new TextEncoder().encode(password);
+    return crypto.subtle.importKey('raw', enc, 'PBKDF2', false, ['deriveKey'])
+      .then(function (baseKey) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: iterations, hash: 'SHA-256' },
+          baseKey,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      });
+  }
 
-function isVipEp(n) { return n > FREE_EP; }
+  // ---------- 原生压缩（无第三方依赖） ----------
+  function compressBytes(bytes) {
+    if (typeof CompressionStream === 'undefined') {
+      return Promise.resolve({ data: bytes, compressed: false });
+    }
+    try {
+      var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      return new Response(stream).arrayBuffer().then(function (buf) {
+        return { data: new Uint8Array(buf), compressed: true };
+      });
+    } catch (e) {
+      return Promise.resolve({ data: bytes, compressed: false });
+    }
+  }
+  function decompressBytes(bytes) {
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (buf) {
+      return new Uint8Array(buf);
+    });
+  }
 
-/* ---------- 切换剧集 ---------- */
-function switchEp(n) {
-  if (n < 1 || n > TOTAL_EP) return;
-  if (isVipEp(n) && !vip) { closeMenu(); showModal(); return; }
+  // ---------- 生成链接 ----------
+  async function generateLink(dest, password) {
+    var json = JSON.stringify({ u: dest });
+    var data = new TextEncoder().encode(json);
 
-  cur = n;
-  updateUI();
-  closeMenu();
-  $('epPanel').classList.remove('show');
-  loadSource(EPISODE_URLS[n - 1]);
-}
+    var comp = await compressBytes(data);
+    data = comp.data;
 
-/* ---------- 加载片源（含 Hls 兜底与静默 play） ---------- */
-function loadSource(url) {
-  if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+    var key, saltOrKey, pwdMode, iterations;
 
-  video.pause();
-  video.removeAttribute('src');
-  try { video.load(); } catch (e) {}
+    if (password) {
+      pwdMode = true;
+      iterations = PBKDF2_ITER;
+      var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+      key = await deriveKey(password, salt, iterations);
+      saltOrKey = salt;
+    } else {
+      pwdMode = false;
+      iterations = 0;
+      key = await crypto.subtle.generateKey(
+        { name: 'AES-GCM', length: 256 }, true, ['encrypt']
+      );
+      saltOrKey = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+    }
 
-  $('progressFill').style.width = '0%';
-  $('time').textContent = '00:00 / 00:00';
+    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, data));
 
-  if (/\.m3u8($|\?)/i.test(url) && window.Hls && Hls.isSupported()) {
-    hls = new Hls();
-    hls.loadSource(url);
-    hls.attachMedia(video);
-    hls.on(Hls.Events.ERROR, (evt, data) => {
-      if (!data.fatal) return;
-      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        hls.startLoad();
-      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        hls.recoverMediaError();
+    var flags = (pwdMode ? 2 : 0) | (comp.compressed ? 1 : 0);
+    var payload = [
+      '1',                    // 版本
+      String(flags),          // 位0=压缩，位1=密码模式
+      String(iterations),     // PBKDF2 迭代数（无密码时为 0）
+      b64u(saltOrKey),        // 密码模式为 salt，否则为密钥
+      b64u(iv),
+      b64u(ct)
+    ].join('.');
+
+    return location.origin + location.pathname + '#' + payload;
+  }
+
+  // ---------- 解密链接 ----------
+  async function decryptPayload(payload, password) {
+    var pwdMode = (payload.flags & 2) !== 0;
+    var compressed = (payload.flags & 1) !== 0;
+
+    var key;
+    if (pwdMode) {
+      if (!password) throw new Error('NEED_PASSWORD');
+      key = await deriveKey(password, payload.saltOrKey, payload.iterations);
+    } else {
+      key = await crypto.subtle.importKey(
+        'raw', payload.saltOrKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+      );
+    }
+
+    var data;
+    try {
+      data = new Uint8Array(
+        await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.iv }, key, payload.ct)
+      );
+    } catch (e) {
+      throw new Error(pwdMode ? 'WRONG_PASSWORD' : 'TAMPERED');
+    }
+
+    if (compressed) {
+      try { data = await decompressBytes(data); }
+      catch (e) { throw new Error('TAMPERED'); }
+    }
+
+    var obj;
+    try { obj = JSON.parse(new TextDecoder().decode(data)); }
+    catch (e) { throw new Error('TAMPERED'); }
+
+    if (!obj || typeof obj.u !== 'string' || !/^https?:\/\//i.test(obj.u)) {
+      throw new Error('TAMPERED');
+    }
+    return obj.u;
+  }
+
+  // ---------- 解析 URL 中的 payload ----------
+  function parseHash() {
+    var h = location.hash.slice(1);
+    if (!h) return null;
+    var parts = h.split('.');
+    if (parts.length !== 6 || parts[0] !== '1') return null;
+    try {
+      var flags = parseInt(parts[1], 10);
+      var iterations = parseInt(parts[2], 10);
+      if (!(flags >= 0 && flags <= 3)) return null;
+      if ((flags & 2) && (!(iterations > 0) || iterations > 5000000)) return null;
+      return {
+        flags: flags,
+        iterations: iterations,
+        saltOrKey: fromB64u(parts[3]),
+        iv: fromB64u(parts[4]),
+        ct: fromB64u(parts[5])
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------- 生成模式 ----------
+  function initCreate() {
+    genBtn.addEventListener('click', function () {
+      var raw = destInput.value.trim();
+      if (!raw) {
+        showResultMsg('请输入目标网址。', false);
+        return;
+      }
+      if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+
+      var url;
+      try {
+        url = new URL(raw);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('bad protocol');
+      } catch (e) {
+        showResultMsg('网址格式无效，仅支持 http / https。', false);
+        return;
+      }
+      raw = url.href;
+
+      var pwd = pwdInput.value;
+      genBtn.disabled = true;
+      genBtn.textContent = pwd ? '加密中（约 1–2 秒）…' : '加密中…';
+
+      generateLink(raw, pwd).then(function (link) {
+        shortUrlIn.value = link;
+        resultBox.classList.add('show');
+        resultMsg.textContent = '';
+        resultMsg.className = 'msg';
+        genBtn.disabled = false;
+        genBtn.textContent = '加密并生成链接';
+      }).catch(function () {
+        showResultMsg('生成失败，请重试。', false);
+        genBtn.disabled = false;
+        genBtn.textContent = '加密并生成链接';
+      });
+    });
+
+    copyBtn.addEventListener('click', function () {
+      shortUrlIn.select();
+      shortUrlIn.setSelectionRange(0, 99999);
+      navigator.clipboard.writeText(shortUrlIn.value).then(function () {
+        resultMsg.textContent = '已复制。';
+        resultMsg.className = 'msg ok';
+      }).catch(function () {
+        resultMsg.textContent = '复制失败，请手动选中复制。';
+        resultMsg.className = 'msg err';
+      });
+    });
+  }
+
+  function showResultMsg(text, ok) {
+    resultMsg.textContent = text;
+    resultMsg.className = 'msg ' + (ok ? 'ok' : 'err');
+  }
+
+  // ---------- 访问模式 ----------
+  function initVisit(payload) {
+    createView.classList.add('hidden');
+
+    var pwdMode = (payload.flags & 2) !== 0;
+
+    if (!pwdMode) {
+      // 无密码：直接解密并进入等待
+      decryptPayload(payload, '').then(function (dest) {
+        startWait(dest);
+      }).catch(function () {
+        showFatal('链接已损坏或被篡改。');
+      });
+      return;
+    }
+
+    // 密码模式：显示门禁
+    gateView.classList.remove('hidden');
+
+    unlockBtn.addEventListener('click', function () {
+      var input = gatePwd.value;
+      if (!input) { gateMsg.textContent = '请输入密码。'; return; }
+
+      unlockBtn.disabled = true;
+      unlockBtn.textContent = '解密中…';
+      gateMsg.textContent = '';
+
+      decryptPayload(payload, input).then(function (dest) {
+        gateView.classList.add('hidden');
+        startWait(dest);
+      }).catch(function (err) {
+        gateMsg.textContent = err && err.message === 'WRONG_PASSWORD'
+          ? '密码不正确。'
+          : '链接已损坏或被篡改。';
+        unlockBtn.disabled = false;
+        unlockBtn.textContent = '验证';
+        gatePwd.value = '';
+        gatePwd.focus();
+      });
+    });
+
+    gatePwd.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') unlockBtn.click();
+    });
+  }
+
+  function showFatal(text) {
+    createView.classList.remove('hidden');
+    var box = document.getElementById('result');
+    box.classList.add('show');
+    showResultMsg(text, false);
+  }
+
+  // ---------- 5 秒等待 ----------
+  function startWait(destUrl) {
+    if (!/^https?:\/\//i.test(destUrl)) {
+      showFatal('目标地址无效。');
+      return;
+    }
+    waitView.classList.remove('hidden');
+    destPreview.textContent = destUrl;
+
+    var remaining = WAIT_SECONDS;
+    countdownEl.textContent = remaining;
+
+    var timer = setInterval(function () {
+      remaining -= 1;
+      if (remaining > 0) {
+        countdownEl.textContent = remaining;
       } else {
-        try { hls.destroy(); } catch (e) {}
-        hls = null;
-        showToast('播放失败，请检查视频地址或网络');
+        clearInterval(timer);
+        countdownEl.textContent = '即将跳转…';
+        countdownEl.classList.add('done');
+        location.replace(destUrl);
+      }
+    }, 1000);
+  }
+
+  // ---------- 菜单 ----------
+  function initMenu() {
+    dotsBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = menuPanel.hidden;
+      menuPanel.hidden = !open;
+      dotsBtn.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', function (e) {
+      if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== dotsBtn) {
+        menuPanel.hidden = true;
+        dotsBtn.setAttribute('aria-expanded', 'false');
       }
     });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !menuPanel.hidden) {
+        menuPanel.hidden = true;
+        dotsBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // ---------- 启动 ----------
+  initMenu();
+
+  var payload = parseHash();
+  if (payload) {
+    initVisit(payload);
   } else {
-    video.src = url;
-  }
-
-  // 静默处理自动播放被拦截
-  const p = video.play();
-  if (p && p.catch) p.catch(() => {});
-}
-
-/* ---------- 播放 / 暂停 ---------- */
-function togglePlay() {
-  if (video.paused) {
-    const p = video.play();
-    if (p && p.catch) p.catch(() => {});
-  } else {
-    video.pause();
-  }
-}
-$('btnPlay').addEventListener('click', e => { e.stopPropagation(); togglePlay(); });
-$('overlay').addEventListener('click', () => { closeMenu(); togglePlay(); });
-video.addEventListener('play',  () => $('btnPlay').textContent = '⏸');
-video.addEventListener('pause', () => $('btnPlay').textContent = '▶');
-
-/* ---------- 时间格式化 ---------- */
-function fmt(t) {
-  if (!isFinite(t) || t < 0) return '00:00';
-  const m = Math.floor(t / 60), s = Math.floor(t % 60);
-  return `${m < 10 ? '0' + m : m}:${s < 10 ? '0' + s : s}`;
-}
-
-video.addEventListener('timeupdate', () => {
-  if (seeking) return;
-  const dur = video.duration;
-  if (isFinite(dur) && dur > 0) {
-    $('progressFill').style.width = (video.currentTime / dur * 100) + '%';
-    $('time').textContent = `${fmt(video.currentTime)} / ${fmt(dur)}`;
-  }
-});
-video.addEventListener('loadedmetadata', () => {
-  $('time').textContent = `00:00 / ${fmt(video.duration)}`;
-});
-
-/* ---------- 进度条：点击 + 拖拽（修复②） ---------- */
-function seekTo(clientX) {
-  const dur = video.duration;
-  if (!isFinite(dur) || dur <= 0) return;
-  const r = progressEl.getBoundingClientRect();
-  if (!r.width) return;
-  const ratio = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-  video.currentTime = ratio * dur;
-  $('progressFill').style.width = (ratio * 100) + '%';
-  $('time').textContent = `${fmt(ratio * dur)} / ${fmt(dur)}`;
-}
-
-progressEl.addEventListener('pointerdown', e => {
-  if (!isFinite(video.duration) || video.duration <= 0) return;
-  seeking = true;
-  try { progressEl.setPointerCapture(e.pointerId); } catch (_) {}
-  seekTo(e.clientX);
-  e.preventDefault();
-});
-progressEl.addEventListener('pointermove', e => {
-  if (seeking) seekTo(e.clientX);
-});
-function endSeek(e) {
-  if (!seeking) return;
-  seeking = false;
-  try { progressEl.releasePointerCapture(e.pointerId); } catch (_) {}
-}
-progressEl.addEventListener('pointerup', endSeek);
-progressEl.addEventListener('pointercancel', endSeek);
-
-/* ---------- 菜单（修复①：⋮ 永远点得到） ---------- */
-function closeMenu() { $('menuPop').classList.remove('show'); }
-
-$('menuBtn').addEventListener('click', e => {
-  e.stopPropagation();
-  $('menuPop').classList.toggle('show');
-});
-$('menuPop').addEventListener('click', e => e.stopPropagation());
-
-$('miEp').addEventListener('click', () => {
-  $('epPanel').classList.toggle('show');
-  closeMenu();
-});
-$('miUnlock').addEventListener('click', () => { closeMenu(); showModal(); });
-$('miPrev').addEventListener('click', () => { closeMenu(); switchEp(cur - 1); });
-$('miNext').addEventListener('click', () => { closeMenu(); switchEp(cur + 1); });
-
-$('epClose').addEventListener('click', () => $('epPanel').classList.remove('show'));
-
-document.addEventListener('click', closeMenu);
-
-/* ---------- 全屏（含 iOS 兜底） ---------- */
-function toggleFs() {
-  const isFs = document.fullscreenElement || document.webkitFullscreenElement;
-  if (!isFs) {
-    const req = player.requestFullscreen || player.webkitRequestFullscreen ||
-                player.mozRequestFullScreen || player.msRequestFullscreen;
-    if (req) {
-      try {
-        const p = req.call(player);
-        if (p && p.catch) p.catch(() => {});
-      } catch (_) {}
-    } else if (video.webkitEnterFullscreen) {
-      video.webkitEnterFullscreen();
+    if (location.hash.length > 1) {
+      // 有 hash 但解析失败，提示并回到生成界面
+      showFatal('链接格式无法识别或已损坏。');
     }
-  } else {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
-    if (exit) { try { exit.call(document); } catch (_) {} }
+    initCreate();
   }
-}
-$('btnFs').addEventListener('click', e => { e.stopPropagation(); toggleFs(); });
-
-['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
-  document.addEventListener(ev, () => {
-    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    player.classList.toggle('fullscreen', on);
-  })
-);
-
-/* ---------- 快捷键（输入框内不再误触） ---------- */
-document.addEventListener('keydown', e => {
-  const t = e.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-
-  switch (e.key) {
-    case 'n': case 'N': switchEp(cur + 1); break;
-    case 'p': case 'P': switchEp(cur - 1); break;
-    case ' ': case 'k': case 'K': e.preventDefault(); togglePlay(); break;
-    case 'f': case 'F': toggleFs(); break;
-    case 'Escape':
-      $('epPanel').classList.remove('show');
-      $('modal').classList.remove('show');
-      closeMenu();
-      break;
-  }
-});
-
-/* ---------- 解锁弹窗 ---------- */
-function showModal() {
-  closeMenu();
-  $('codeInput').value = '';
-  $('codeMsg').textContent = '';
-  $('modal').classList.add('show');
-  setTimeout(() => { try { $('codeInput').focus(); } catch (_) {} }, 60);
-}
-
-function tryUnlock() {
-  const val = $('codeInput').value.trim();
-  if (val === VIP_CODE) {
-    vip = true;
-    try { localStorage.setItem('vp_vip', '1'); } catch (e) {}
-    $('modal').classList.remove('show');
-    updateUI();
-    showToast('🎉 解锁成功！');
-  } else {
-    $('codeMsg').textContent = '解锁码错误';
-  }
-}
-
-$('codeOk').addEventListener('click', tryUnlock);
-$('codeCancel').addEventListener('click', () => $('modal').classList.remove('show'));
-$('codeInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); }
-});
-$('modal').addEventListener('click', e => {
-  if (e.target === $('modal')) $('modal').classList.remove('show');
-});
-
-/* ---------- 轻提示 ---------- */
-function showToast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
-}
-
-/* ---------- 播放结束自动下一集 ---------- */
-video.addEventListener('ended', () => {
-  if (cur < TOTAL_EP) switchEp(cur + 1);
-});
-
-/* ---------- 初始化 ---------- */
-updateUI();
-switchEp(1);
+})();
 </script>
 </body>
- </html>
+</html>
