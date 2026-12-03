@@ -2,532 +2,1034 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>本地短链接 · AES-256 加密</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d13">
+<title>牛马视频加密 · 本地 AES-256-GCM 视频保险箱</title>
 <style>
-  :root {
-    --bg: #fafafa;
-    --card: #ffffff;
-    --text: #1a1a1a;
-    --sub: #777;
-    --border: #e2e2e2;
-    --accent: #2563eb;
-    --danger: #dc2626;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 72px 24px 24px;
-  }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 32px;
-    width: 100%;
-    max-width: 520px;
-  }
-  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 24px; padding-right: 36px; }
-  label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; margin-top: 16px; }
-  input[type="url"], input[type="password"] {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 15px;
-    font-family: inherit;
-    outline: none;
-    transition: border-color .15s;
-  }
-  input:focus { border-color: var(--accent); }
-  .hint { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
-  button {
-    width: 100%;
-    margin-top: 24px;
-    padding: 11px;
-    background: var(--text);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    font-size: 15px;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-  }
-  button:disabled { opacity: .4; cursor: not-allowed; }
-  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
-  .result { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); display: none; }
-  .result.show { display: block; }
-  .result input { background: #f5f5f5; color: var(--sub); font-size: 13px; cursor: text; }
-  .msg { font-size: 13px; margin-top: 12px; line-height: 1.5; }
-  .msg.ok { color: #16a34a; }
-  .msg.err { color: var(--danger); }
-  .gate { text-align: center; }
-  .gate .countdown { font-size: 56px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); margin: 20px 0; }
-  .gate .countdown.done { font-size: 20px; color: var(--text); }
-  .gate .dest { font-size: 12px; color: var(--sub); word-break: break-all; margin-top: 8px; }
-  .hidden { display: none !important; }
+:root{
+  --bg:#0a0d13; --card:#121826; --card2:#161d2e; --line:rgba(255,255,255,.09);
+  --txt:#e9eef8; --sub:#8b98b0; --dim:#5d6a82;
+  --acc:#37e6c0; --acc2:#7b6bff; --danger:#ff5c72; --warn:#ffc46b;
+  --r:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt); min-height:100vh;
+  font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.65; overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(700px 500px at 12% -8%,rgba(55,230,192,.13),transparent 60%),
+    radial-gradient(700px 520px at 92% 8%,rgba(123,107,255,.15),transparent 60%),
+    radial-gradient(600px 600px at 50% 110%,rgba(55,230,192,.06),transparent 60%);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:44px 44px;mask-image:linear-gradient(to bottom,#000,transparent 70%);
+}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px 64px}
 
-  /* ===== 右上角菜单 ===== */
-  .menu-wrap { position: fixed; top: 16px; right: 16px; z-index: 100; }
-  .dots {
-    width: 40px; height: 40px;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    border-radius: 50%;
-    font-size: 20px;
-    line-height: 1;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 1px 3px rgba(0,0,0,.06);
-  }
-  .dots:hover { background: #f0f0f0; }
-  .menu-panel {
-    position: absolute;
-    top: 48px;
-    right: 0;
-    width: 300px;
-    max-width: calc(100vw - 32px);
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: 0 8px 28px rgba(0,0,0,.12);
-    padding: 20px;
-    text-align: left;
-  }
-  .menu-panel h3 {
-    font-size: 13px;
-    font-weight: 650;
-    color: var(--text);
-    margin-bottom: 6px;
-    letter-spacing: .02em;
-  }
-  .menu-panel h3 + p, .menu-panel h3 + ul { margin-bottom: 18px; }
-  .menu-panel h3:last-of-type + ul { margin-bottom: 0; }
-  .menu-panel p, .menu-panel li {
-    font-size: 12.5px;
-    color: var(--sub);
-    line-height: 1.65;
-  }
-  .menu-panel ul { list-style: none; }
-  .menu-panel li { margin-bottom: 6px; }
-  .menu-panel li b { color: var(--text); font-weight: 600; }
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:12px;
+  height:62px;padding:0 16px;max-width:760px;margin:0 auto;
+  background:rgba(10,13,19,.78);backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line);
+}
+.iconbtn{
+  width:40px;height:40px;flex:0 0 40px;border:1px solid var(--line);border-radius:12px;
+  background:rgba(255,255,255,.035);cursor:pointer;display:grid;place-content:center;gap:4px;
+  transition:.2s;
+}
+.iconbtn:active{transform:scale(.94)}
+.iconbtn span{display:block;width:18px;height:2px;border-radius:2px;background:var(--txt)}
+.brand{display:flex;align-items:center;gap:9px;flex:1;min-width:0}
+.brand .logo{
+  width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-content:center;font-size:19px;
+  background:linear-gradient(135deg,rgba(55,230,192,.2),rgba(123,107,255,.25));
+  border:1px solid rgba(55,230,192,.35);box-shadow:0 0 22px rgba(55,230,192,.15)
+}
+.brand b{
+  font-size:17px;letter-spacing:.5px;white-space:nowrap;
+  background:linear-gradient(90deg,#fff 10%,var(--acc) 60%,var(--acc2));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.brand small{display:block;font-size:10px;color:var(--dim);letter-spacing:1.5px;margin-top:-3px}
+.dots{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--txt);display:block}
+
+/* ---------- 通用 ---------- */
+.card{
+  background:linear-gradient(160deg,rgba(22,29,46,.92),rgba(16,21,34,.92));
+  border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-top:16px;
+  box-shadow:0 10px 34px rgba(0,0,0,.28);
+}
+.sec-title{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;letter-spacing:.3px;margin:0 0 4px}
+.sec-title .n{
+  width:22px;height:22px;border-radius:7px;display:grid;place-content:center;font-size:11px;
+  background:rgba(55,230,192,.14);color:var(--acc);border:1px solid rgba(55,230,192,.25)
+}
+.hint{font-size:12px;color:var(--sub);margin:2px 0 14px;line-height:1.6}
+.tiny{font-size:11px;color:var(--dim)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.5px}
+.hr{height:1px;background:var(--line);margin:16px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.fld{display:block;font-size:12px;color:var(--sub);margin:12px 0 6px}
+input[type=text],input[type=password],select{
+  width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);
+  background:#0d121e;color:var(--txt);font-size:14px;outline:none;transition:.2s;font-family:inherit
+}
+input:focus,select:focus{border-color:rgba(55,230,192,.6);box-shadow:0 0 0 3px rgba(55,230,192,.1)}
+input[type=color]{width:52px;height:40px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#0d121e;cursor:pointer}
+.btn{
+  border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--txt);
+  padding:11px 16px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;
+  font-family:inherit;transition:.2s;display:inline-flex;align-items:center;justify-content:center;gap:7px
+}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{
+  background:linear-gradient(100deg,var(--acc),#25c9a8 45%,var(--acc2));
+  color:#06121a;border:none;box-shadow:0 8px 24px rgba(55,230,192,.22)
+}
+.btn.ghost:hover{border-color:rgba(55,230,192,.45)}
+.btn.big{width:100%;padding:15px;font-size:15px;border-radius:14px;margin-top:14px}
+.btn.sm{padding:8px 12px;font-size:12px;border-radius:10px}
+.btn.danger{color:var(--danger);border-color:rgba(255,92,114,.35)}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;font-size:11px;
+  background:rgba(55,230,192,.1);color:var(--acc);border:1px solid rgba(55,230,192,.22)
+}
+
+/* ---------- 头部模式标题 ---------- */
+.hero{padding:26px 2px 4px}
+.hero .kicker{font-size:11px;letter-spacing:3px;color:var(--acc);text-transform:uppercase}
+.hero h1{margin:6px 0 6px;font-size:27px;letter-spacing:1px;line-height:1.3}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:0;color:var(--sub);font-size:13px}
+.localbar{
+  display:flex;align-items:center;gap:9px;margin-top:14px;padding:10px 12px;border-radius:12px;
+  background:rgba(55,230,192,.06);border:1px solid rgba(55,230,192,.18);font-size:12px;color:#a9e9dc
+}
+.localbar b{color:var(--acc)}
+
+/* ---------- 上传 ---------- */
+.drop{
+  border:1.5px dashed rgba(55,230,192,.35);border-radius:14px;padding:26px 14px;text-align:center;
+  background:rgba(55,230,192,.035);cursor:pointer;transition:.2s
+}
+.drop:hover,.drop.on{border-color:var(--acc);background:rgba(55,230,192,.09)}
+.drop .ic{font-size:34px;line-height:1}
+.drop .t{margin-top:8px;font-weight:700;font-size:15px}
+.drop .s{color:var(--sub);font-size:12px;margin-top:4px}
+.fileinfo{
+  display:none;margin-top:12px;padding:12px;border-radius:12px;background:#0d121e;border:1px solid var(--line);
+  align-items:center;gap:11px
+}
+.fileinfo .fi{font-size:22px}
+.fileinfo .fn{flex:1;min-width:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fileinfo .fs{font-size:11px;color:var(--sub)}
+
+/* ---------- 识别码 ---------- */
+.codebox{display:flex;gap:8px}
+.codebox input{flex:1;min-width:0;font-family:ui-monospace,monospace;letter-spacing:1.5px;font-weight:700}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.kv:last-child{border-bottom:none}
+.kv span{color:var(--sub)}
+.kv b{font-weight:700;text-align:right;word-break:break-all}
+.codebig{
+  margin:10px 0;padding:13px;border-radius:12px;text-align:center;
+  background:linear-gradient(100deg,rgba(55,230,192,.1),rgba(123,107,255,.1));
+  border:1px solid rgba(55,230,192,.28);font-size:19px;font-weight:800;letter-spacing:2px;
+  font-family:ui-monospace,monospace;color:var(--acc);word-break:break-all
+}
+.alert{padding:11px 13px;border-radius:12px;font-size:12px;line-height:1.6;margin-top:12px}
+.alert.warn{background:rgba(255,196,107,.08);border:1px solid rgba(255,196,107,.25);color:#ffd89b}
+.alert.bad{background:rgba(255,92,114,.09);border:1px solid rgba(255,92,114,.32);color:#ffb3be}
+.alert.good{background:rgba(55,230,192,.08);border:1px solid rgba(55,230,192,.25);color:#a9e9dc}
+
+/* ---------- 水印 ---------- */
+.sw{display:flex;align-items:center;gap:10px}
+.switch{position:relative;width:44px;height:25px;flex:0 0 44px;cursor:pointer}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;border-radius:99px;background:#2a3446;transition:.25s;border:1px solid var(--line)}
+.switch i::after{content:"";position:absolute;left:3px;top:2.5px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.25s}
+.switch input:checked + i{background:linear-gradient(90deg,var(--acc),#28cfa9)}
+.switch input:checked + i::after{transform:translateX(19px)}
+.wmcfg{margin-top:14px;transition:.25s}
+.wmcfg.off{opacity:.38;pointer-events:none;filter:grayscale(.6)}
+.posgrid{display:grid;grid-template-columns:repeat(3,42px);gap:6px;margin-top:6px}
+.posgrid button{
+  height:34px;border-radius:9px;border:1px solid var(--line);background:#0d121e;color:var(--sub);
+  font-size:10px;cursor:pointer;font-family:inherit;transition:.2s
+}
+.posgrid button.on{border-color:var(--acc);background:rgba(55,230,192,.14);color:var(--acc);font-weight:700}
+.wm-preview{
+  position:relative;height:132px;border-radius:12px;margin-top:12px;overflow:hidden;
+  background:linear-gradient(135deg,#1b2436,#0c1018 60%,#232c42);border:1px solid var(--line)
+}
+.wm-preview::before{
+  content:"";position:absolute;inset:0;opacity:.35;
+  background:radial-gradient(circle at 30% 40%,rgba(123,107,255,.5),transparent 45%),radial-gradient(circle at 75% 70%,rgba(55,230,192,.35),transparent 45%)
+}
+.wm-layer{position:absolute;inset:0;pointer-events:none;display:flex;padding:6%}
+.wm-layer[data-pos="top-left"]{align-items:flex-start;justify-content:flex-start;text-align:left}
+.wm-layer[data-pos="top-center"]{align-items:flex-start;justify-content:center;text-align:center}
+.wm-layer[data-pos="top-right"]{align-items:flex-start;justify-content:flex-end;text-align:right}
+.wm-layer[data-pos="middle-left"]{align-items:center;justify-content:flex-start;text-align:left}
+.wm-layer[data-pos="center"]{align-items:center;justify-content:center;text-align:center}
+.wm-layer[data-pos="middle-right"]{align-items:center;justify-content:flex-end;text-align:right}
+.wm-layer[data-pos="bottom-left"]{align-items:flex-end;justify-content:flex-start;text-align:left}
+.wm-layer[data-pos="bottom-center"]{align-items:flex-end;justify-content:center;text-align:center}
+.wm-layer[data-pos="bottom-right"]{align-items:flex-end;justify-content:flex-end;text-align:right}
+.wm-inner{display:inline-block}
+.wm-text{font-size:clamp(13px,2.4vw,19px);font-weight:800;letter-spacing:1px;opacity:.92;text-shadow:0 2px 8px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.7)}
+.wm-time{font-size:.76em;font-family:ui-monospace,monospace;letter-spacing:2px;margin-top:3px;opacity:.88;text-shadow:0 2px 8px rgba(0,0,0,.95);font-weight:700}
+
+/* ---------- 进度 / 日志 ---------- */
+.prog{height:8px;border-radius:99px;background:#0d121e;border:1px solid var(--line);overflow:hidden;margin-top:14px}
+.prog i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .25s}
+.progmeta{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:6px}
+.log{
+  margin-top:12px;max-height:168px;overflow:auto;background:#0b0f19;border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;font-size:11.5px;font-family:ui-monospace,monospace;line-height:1.9;color:#9fb0c9
+}
+.log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log .ok{color:var(--acc)}.log .bad{color:var(--danger)}.log .info{color:#a9b8d6}
+
+/* ---------- 播放器 / 结果 ---------- */
+.playerwrap{position:relative;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line);aspect-ratio:16/9;margin-top:14px;display:none}
+.playerwrap video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.result{display:none;margin-top:16px;animation:fadein .35s}
+.result.show{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---------- 抽屉 / 菜单 / 弹窗 ---------- */
+.mask{position:fixed;inset:0;background:rgba(3,5,10,.66);backdrop-filter:blur(3px);z-index:50;opacity:0;pointer-events:none;transition:.25s}
+.mask.on{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;left:0;top:0;bottom:0;width:min(86vw,348px);z-index:60;overflow:auto;
+  background:linear-gradient(170deg,#141b2b,#0c1019);border-right:1px solid var(--line);
+  transform:translateX(-102%);transition:.28s;padding:20px 18px 40px
+}
+.drawer.on{transform:none}
+.drawer h3{margin:0 0 4px;font-size:16px}
+.drawer .sub{font-size:11px;color:var(--dim);margin-bottom:18px}
+.modebtn{
+  width:100%;display:flex;align-items:center;gap:11px;padding:13px;margin-bottom:9px;border-radius:13px;
+  border:1px solid var(--line);background:rgba(255,255,255,.035);color:var(--txt);cursor:pointer;
+  font-family:inherit;font-size:14px;font-weight:600;text-align:left;transition:.2s
+}
+.modebtn .e{font-size:20px}
+.modebtn small{display:block;font-size:10.5px;color:var(--sub);font-weight:400;margin-top:2px}
+.modebtn.on{border-color:var(--acc);background:rgba(55,230,192,.11);box-shadow:0 0 0 3px rgba(55,230,192,.07)}
+.dtitle{font-size:11px;letter-spacing:2px;color:var(--dim);margin:22px 0 10px;text-transform:uppercase}
+details{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);margin-bottom:8px;overflow:hidden}
+summary{padding:12px 13px;font-size:13px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";color:var(--acc);font-weight:400}
+details[open] summary::after{content:"－"}
+details .body{padding:0 13px 13px;font-size:12.5px;color:var(--sub);line-height:1.75}
+.more{
+  position:absolute;right:14px;top:56px;z-index:70;width:210px;padding:8px;border-radius:14px;
+  background:#151c2c;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.55);
+  transform-origin:top right;transform:scale(.9);opacity:0;pointer-events:none;transition:.18s
+}
+.more.on{transform:none;opacity:1;pointer-events:auto}
+.more button{
+  width:100%;display:flex;gap:10px;align-items:center;padding:11px 12px;border:0;border-radius:10px;
+  background:transparent;color:var(--txt);font-size:13px;font-family:inherit;cursor:pointer;text-align:left
+}
+.more button:hover{background:rgba(255,255,255,.06)}
+.more button.on{color:var(--acc)}
+.more .sep{height:1px;background:var(--line);margin:6px 4px}
+.modal{
+  position:fixed;z-index:80;left:50%;top:50%;transform:translate(-50%,-48%) scale(.96);
+  width:min(92vw,560px);max-height:84vh;overflow:auto;opacity:0;pointer-events:none;transition:.22s;
+  background:linear-gradient(165deg,#182035,#0d111c);border:1px solid var(--line);
+  border-radius:20px;padding:22px 20px;box-shadow:0 30px 90px rgba(0,0,0,.65)
+}
+.modal.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.modal h2{margin:0 0 4px;font-size:19px}
+.modal .mclose{position:absolute;right:14px;top:12px;border:0;background:transparent;color:var(--sub);font-size:22px;cursor:pointer;line-height:1}
+.modal .mbody{font-size:13px;color:var(--sub);line-height:1.85;margin-top:14px}
+.modal .mbody b{color:var(--txt)}
+.modal .mbody h4{color:var(--acc);margin:16px 0 4px;font-size:13px}
+.modal .mbody ul{padding-left:18px;margin:6px 0}
+.toast{
+  position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);z-index:100;
+  padding:11px 18px;border-radius:99px;background:#1a2334;border:1px solid var(--line);
+  font-size:12.5px;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis
+}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.bad{border-color:rgba(255,92,114,.5);color:#ffb3be}
+.warnbar{display:none;margin-top:12px}
+footer{text-align:center;color:var(--dim);font-size:11px;margin-top:34px;line-height:1.9}
+@media(max-width:420px){.hero h1{font-size:23px}.card{padding:15px}.posgrid{grid-template-columns:repeat(3,1fr)}.posgrid button{width:auto}}
 </style>
 </head>
 <body>
 
-<!-- ===== 右上角三个点菜单 ===== -->
-<div class="menu-wrap">
-  <button class="dots" id="dotsBtn" aria-label="菜单" aria-expanded="false">⋯</button>
-  <div class="menu-panel" id="menuPanel" hidden>
-    <h3>网站介绍</h3>
-    <p>所有计算都在你的浏览器内完成，不经过任何服务器，不上传、不记录、不追踪。目标网址使用 <b>AES-256-GCM</b> 加密后嵌入链接；密码模式下密钥由你的密码经 <b>PBKDF2-HMAC-SHA-256（600,000 次迭代）</b> 派生，链接本身不含密码或密码哈希。</p>
-    <h3>更新日志</h3>
-    <ul>
-      <li><b>v2.0</b> — 全站升级 AES-256-GCM 认证加密；密码模式改为 PBKDF2 高迭代派生；去除第三方 CDN 依赖，改用原生压缩流；新增右上角菜单。</li>
-      <li><b>v1.0</b> — 初版：本地生成链接、密码门禁、5 秒防人机等待。</li>
-    </ul>
+<header class="topbar">
+  <button class="iconbtn" id="btnDrawer" aria-label="打开菜单">
+    <span></span><span></span><span></span>
+  </button>
+  <div class="brand">
+    <div class="logo">🐴</div>
+    <div style="min-width:0">
+      <b>牛马视频加密</b>
+      <small>LOCAL · AES-256-GCM</small>
+    </div>
   </div>
-</div>
-
-<!-- ========== 生成界面 ========== -->
-<div id="createView" class="card">
-  <h1>本地短链接</h1>
-  <label for="dest">目标网址</label>
-  <input type="url" id="dest" placeholder="https://example.com/很长的路径..." autocomplete="off">
-  <label for="pwd">访问密码（可选）</label>
-  <input type="password" id="pwd" placeholder="留空则无密码" autocomplete="off">
-  <p class="hint">密码仅用于本地派生密钥，不会上传，也不会写入链接。目标网址加密后嵌入链接，全程浏览器内处理。</p>
-  <button id="genBtn">加密并生成链接</button>
-  <div id="result" class="result">
-    <label>你的链接</label>
-    <input type="text" id="shortUrl" readonly>
-    <button class="secondary" id="copyBtn" style="margin-top:10px;">复制链接</button>
-    <p id="resultMsg" class="msg"></p>
+  <button class="iconbtn" id="btnMore" aria-label="更多"><div class="dots"><i></i><i></i><i></i></div></button>
+  <div class="more" id="moreMenu">
+    <button data-mode="encrypt">🔒 &nbsp;加密模式</button>
+    <button data-mode="decrypt">🔓 &nbsp;解密模式</button>
+    <div class="sep"></div>
+    <button data-open="about">ℹ️ &nbsp;网站介绍</button>
+    <button data-open="changelog">📋 &nbsp;网站更新日志</button>
+    <div class="sep"></div>
+    <div class="tiny" style="padding:4px 12px 8px">v1.1.0 · 纯本地运行</div>
   </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <div class="kicker">NIUMA VIDEO ENCRYPTION</div>
+    <h1 id="heroTitle">给视频 <em>上一把锁</em></h1>
+    <p id="heroSub">AES-256-GCM 分块加密 · 网站唯一识别码 + 每视频专属解密码全部内置 · 篡改即自毁</p>
+    <div class="localbar">🛡️ <span><b>100% 本地处理</b>：视频不上传服务器，不经过网络，关掉页面即无痕。支持 1GB 以上大文件。</span></div>
+    <div class="alert bad warnbar" id="warnbar">⚠️ 当前环境未提供 Web Crypto 安全上下文。请用 <b>Chrome / Edge</b> 打开，或在本目录执行 <span class="mono">python3 -m http.server 8000</span> 后通过 <b>http://localhost:8000</b> 访问。</div>
+  </div>
+
+  <!-- ========== 加密模式 ========== -->
+  <section id="modeEncrypt">
+    <div class="card">
+      <div class="sec-title"><span class="n">1</span> 选择视频</div>
+      <div class="hint">点击或拖入文件 · 单文件 1GB 以上也可以，采用 4MB 分块流式处理，不撑爆内存</div>
+      <div class="drop" id="dropEnc">
+        <div class="ic">🎬</div>
+        <div class="t">点击选择 / 拖入视频</div>
+        <div class="s">MP4 · MOV · MKV · WEBM · AVI … 任意格式均可</div>
+      </div>
+      <input type="file" id="fileEnc" accept="video/*" hidden>
+      <div class="fileinfo" id="infoEnc"><div class="fi">🎞️</div><div style="flex:1;min-width:0"><div class="fn" id="fnEnc"></div><div class="fs" id="fsEnc"></div></div><button class="btn sm" id="clearEnc">移除</button></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span class="n">2</span> 双层密钥 · 全部内置</div>
+      <div class="hint">两层密钥都写进加密文件里，解密时本网站自动识别与提取，<b>不用输入、不用记忆任何密码</b>。</div>
+      <div class="kv"><span>网站唯一识别码（固定 · 不变 · 不随机）</span><b class="mono" id="siteIdShow">—</b></div>
+      <div class="kv"><span>视频专属解密码（每个视频随机生成）</span><b>加密内置 · 本站自动提取</b></div>
+      <div class="kv"><span>视频身份 ID（每次随机）</span><b>随文件生成并写入</b></div>
+      <div class="kv"><span>密钥派生</span><b class="mono">PBKDF2-SHA256 · 250,000 轮</b></div>
+      <div class="alert good">🏷️ <b>网站识别码</b>负责认「这份文件是不是本网站加密的」，全站唯一、永远不变；<b>专属解密码</b>负责解开「这一个视频」，每个视频都不同。两者都内置在文件里，但解密码是用站点密钥加密封存的，普通播放器与第三方工具取不出来，只有本网站能解。</div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span class="n">3</span> 自定义水印（可选）</div>
+      <div class="sw">
+        <label class="switch"><input type="checkbox" id="wmOn" checked><i></i></label>
+        <div><div style="font-size:14px;font-weight:700">启用水印</div><div class="tiny">水印配置会一起加密写入容器，被修改即触发自毁</div></div>
+      </div>
+      <div class="wmcfg" id="wmCfg">
+        <label class="fld" for="wmText">水印文字</label>
+        <input type="text" id="wmText" maxlength="60" value="牛马视频加密 · 仅供授权观看">
+        <div class="row" style="margin-top:12px;align-items:flex-end">
+          <div style="flex:1;min-width:120px">
+            <label class="fld" for="wmColor" style="margin-top:0">水印颜色</label>
+            <div class="row"><input type="color" id="wmColor" value="#ffffff"><span class="mono tiny" id="wmColorVal">#FFFFFF</span></div>
+          </div>
+          <div>
+            <div class="fld" style="margin-top:0">水印位置</div>
+            <div class="posgrid" id="posGrid">
+              <button data-pos="top-left">左上</button><button data-pos="top-center">上中</button><button data-pos="top-right">右上</button>
+              <button data-pos="middle-left">左中</button><button data-pos="center">居中</button><button data-pos="middle-right">右中</button>
+              <button data-pos="bottom-left">左下</button><button data-pos="bottom-center">下中</button><button data-pos="bottom-right" class="on">右下</button>
+            </div>
+          </div>
+        </div>
+        <div class="wm-preview"><div class="wm-layer" id="wmPreviewLayer" data-pos="bottom-right"><div class="wm-inner"><div class="wm-text" id="wmPreviewText">牛马视频加密 · 仅供授权观看</div><div class="wm-time">00:00:00</div></div></div></div>
+        <div class="tiny" style="margin-top:8px">水印文字下方自带实时时间（时:分:秒），每秒跳动，便于录屏溯源。水印由本站播放器在解密观看时叠加呈现，不改动原视频像素，因此 1GB+ 大文件也能秒级完成。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span class="n">4</span> 开始加密</div>
+      <div class="hint" id="sinkHint">处理中会调用浏览器的「保存到本地」对话框，边加密边写盘；不支持时自动降级为完成后下载。</div>
+      <button class="btn primary big" id="btnEnc">🔒 &nbsp;生成加密视频（.nmv）</button>
+      <div class="prog"><i id="encBar"></i></div>
+      <div class="progmeta"><span id="encPhase">等待开始</span><span id="encPct">0%</span></div>
+      <div class="log" id="encLog"><div class="info">· 就绪，等待选择视频…</div></div>
+    </div>
+
+    <div class="result card" id="encResult"></div>
+  </section>
+
+  <!-- ========== 解密模式 ========== -->
+  <section id="modeDecrypt" style="display:none">
+    <div class="card">
+      <div class="sec-title"><span class="n">1</span> 选择加密视频</div>
+      <div class="hint">选择本站生成的 <span class="mono">.nmv</span> 文件，网站识别码会自动确认来源，无需输入密码；解密后可在线观看，也可下载原片</div>
+      <div class="drop" id="dropDec">
+        <div class="ic">📦</div>
+        <div class="t">点击选择 / 拖入 .nmv 文件</div>
+        <div class="s">仅识别牛马视频加密容器格式</div>
+      </div>
+      <input type="file" id="fileDec" accept=".nmv,application/octet-stream" hidden>
+      <div class="fileinfo" id="infoDec"><div class="fi">🔐</div><div style="flex:1;min-width:0"><div class="fn" id="fnDec"></div><div class="fs" id="fsDec"></div></div><button class="btn sm" id="clearDec">移除</button></div>
+      <div id="peekBox"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span class="n">2</span> 自动识别并解密（无需密码）</div>
+      <div class="hint">先用内置的唯一识别码确认文件来自本网站，再自动取出该视频的专属解密码。校验顺序：站点识别 → 头部签名 → 元数据解封 → 逐块指纹 → AES-GCM 认证 → 全文件摘要。</div>
+      <div class="kv"><span>本网站唯一识别码</span><b class="mono" id="siteIdShow2">—</b></div>
+      <div class="kv"><span>本视频专属解密码</span><b>随机内置 · 自动提取</b></div>
+      <button class="btn primary big" id="btnDec">🔓 &nbsp;校验并解密（无需密码）</button>
+      <div class="prog"><i id="decBar"></i></div>
+      <div class="progmeta"><span id="decPhase">等待开始</span><span id="decPct">0%</span></div>
+      <div class="log" id="decLog"><div class="info">· 就绪，等待选择加密文件…</div></div>
+    </div>
+
+    <div class="result card" id="decResult"></div>
+  </section>
+
+  <footer>
+    牛马视频加密 v1.1.0 · 网站唯一识别码 + 每视频专属解密码 · AES-256-GCM / PBKDF2 / HMAC-SHA256 / 块链认证<br>
+    所有运算均在你的浏览器本地完成 · 无账号 · 无上传 · 无埋点<br>
+    <span style="opacity:.7">牛马辛苦拍的片，不该裸奔 🐴</span>
+  </footer>
 </div>
 
-<!-- ========== 密码门禁界面 ========== -->
-<div id="gateView" class="card gate hidden">
-  <h1>受密码保护</h1>
-  <p class="hint">输入密码后解密并继续访问。</p>
-  <input type="password" id="gatePwd" placeholder="请输入密码" style="margin-top:16px;">
-  <button id="unlockBtn">验证</button>
-  <p id="gateMsg" class="msg err"></p>
-</div>
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer">
+  <h3>🐴 牛马视频加密</h3>
+  <div class="sub">切换模式 · 常见问题</div>
+  <div class="dtitle">工作模式</div>
+  <button class="modebtn on" data-mode="encrypt"><span class="e">🔒</span><span>加密模式<small>上传视频 → 生成 .nmv 加密文件</small></span></button>
+  <button class="modebtn" data-mode="decrypt"><span class="e">🔓</span><span>解密模式<small>自动识别取钥 → 在线观看 / 下载</small></span></button>
+  <div class="dtitle">网站问题</div>
+  <div id="faqList"></div>
+  <div class="dtitle">关于</div>
+  <div class="tiny">纯前端 · 本地加密 · 不上传服务器<br>v1.1.0 · 2026-12-03</div>
+</aside>
 
-<!-- ========== 5 秒等待界面 ========== -->
-<div id="waitView" class="card gate hidden">
-  <h1>请稍候</h1>
-  <div id="countdown" class="countdown">5</div>
-  <p class="hint">即将前往目标页面</p>
-  <p id="destPreview" class="dest"></p>
+<div class="modal" id="modal">
+  <button class="mclose" id="mClose">×</button>
+  <h2 id="mTitle"></h2>
+  <div class="tiny" id="mSub"></div>
+  <div class="mbody" id="mBody"></div>
 </div>
+<div class="toast" id="toast"></div>
 
 <script>
-(function () {
+/* ==================== CORE START ==================== */
+/* 纯算法层：容器格式 / 加解密 / 完整性校验，不依赖 DOM */
+const NMV = (() => {
   'use strict';
+  const MAGIC = new Uint8Array([0x4E,0x4D,0x56,0x45]); // "NMVE"
+  const VERSION = 1;
+  const PEPPER = 'NMVE::NIUMA::LOCAL-ONLY::2026::v1::SITE-BOUND-KEY-DERIVATION';
+  /* 网站唯一识别码：全站固定、不变、不随机。明文内置于每个容器，用来识别「文件是否本网站加密」，并参与全部密钥派生 */
+  const SITE_ID = 'NMVE-SITE-2026-NIUMA-8K7Q-3X2M';
+  const CHUNK = 4 * 1024 * 1024;
+  const ITER = 250000;
+  const TE = new TextEncoder(), TD = new TextDecoder();
+  const subtle = crypto.subtle;
+  const yieldUI = () => new Promise(r => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(r) : setTimeout(r, 0)));
 
-  var PBKDF2_ITER = 600000;
-  var SALT_LEN = 16;
-  var IV_LEN = 12;
-  var WAIT_SECONDS = 5;
+  function cat(...arrs){ let n=0; for(const a of arrs) n+=a.length; const o=new Uint8Array(n); let p=0; for(const a of arrs){ o.set(a,p); p+=a.length; } return o; }
+  function u32(n){ return new Uint8Array([(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]); }
+  function readU32(u,o){ return (((u[o]<<24)|(u[o+1]<<16)|(u[o+2]<<8)|u[o+3])>>>0); }
+  function hex(u){ let s=''; for(let i=0;i<u.length;i++) s+=u[i].toString(16).padStart(2,'0'); return s; }
+  function b64(u){ let s=''; const C=0x8000; for(let i=0;i<u.length;i+=C) s+=String.fromCharCode.apply(null,u.subarray(i,i+C)); return btoa(s); }
+  function unb64(s){ const bin=atob(s), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
+  function eq(a,b){ if(a.length!==b.length) return false; let d=0; for(let i=0;i<a.length;i++) d|=a[i]^b[i]; return d===0; }
+  function rnd(n){ const u=new Uint8Array(n); crypto.getRandomValues(u); return u; }
+  async function sha(u){ return new Uint8Array(await subtle.digest('SHA-256', u)); }
+  function wipe(u){ try{ if(u && u.fill) u.fill(0); }catch(e){} }
 
-  // ---------- DOM ----------
-  var createView  = document.getElementById('createView');
-  var gateView    = document.getElementById('gateView');
-  var waitView    = document.getElementById('waitView');
-  var destInput   = document.getElementById('dest');
-  var pwdInput    = document.getElementById('pwd');
-  var genBtn      = document.getElementById('genBtn');
-  var resultBox   = document.getElementById('result');
-  var shortUrlIn  = document.getElementById('shortUrl');
-  var copyBtn     = document.getElementById('copyBtn');
-  var resultMsg   = document.getElementById('resultMsg');
-  var gatePwd     = document.getElementById('gatePwd');
-  var unlockBtn   = document.getElementById('unlockBtn');
-  var gateMsg     = document.getElementById('gateMsg');
-  var countdownEl = document.getElementById('countdown');
-  var destPreview = document.getElementById('destPreview');
-  var dotsBtn     = document.getElementById('dotsBtn');
-  var menuPanel   = document.getElementById('menuPanel');
+  class TamperError extends Error { constructor(m){ super(m); this.name='TamperError'; } }
+  class FormatError extends Error { constructor(m){ super(m); this.name='FormatError'; } }
 
-  // ---------- base64url 工具 ----------
-  function b64u(bytes) {
-    var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    var bin = '';
-    for (var i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  function genId(){
+    const h = hex(rnd(16)).toUpperCase();
+    return 'NMVE-'+h.slice(0,4)+'-'+h.slice(4,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16);
   }
-  function fromB64u(str) {
-    str = str.replace(/-/g, '+').replace(/_/g, '/');
-    while (str.length % 4) str += '=';
-    var bin = atob(str);
-    var arr = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return arr;
+  /* 视频专属解密码：每个视频随机生成、互不重复，加密内置在文件里；本站解密时自动提取，用户无需输入或记忆 */
+  function genPass(){
+    const h = hex(rnd(20)).toUpperCase();
+    return 'VP-'+h.slice(0,8)+'-'+h.slice(8,16)+'-'+h.slice(16,24)+'-'+h.slice(24,32);
   }
 
-  // ---------- PBKDF2 派生 AES-256 密钥 ----------
-  function deriveKey(password, salt, iterations) {
-    var enc = new TextEncoder().encode(password);
-    return crypto.subtle.importKey('raw', enc, 'PBKDF2', false, ['deriveKey'])
-      .then(function (baseKey) {
-        return crypto.subtle.deriveKey(
-          { name: 'PBKDF2', salt: salt, iterations: iterations, hash: 'SHA-256' },
-          baseKey,
-          { name: 'AES-GCM', length: 256 },
-          false,
-          ['encrypt', 'decrypt']
-        );
-      });
+  /* material = 网站识别码 或 网站识别码 + 视频专属解密码；最终都叠加本站专用 PEPPER */
+  async function derive(material, id, salt){
+    const pw = TE.encode(PEPPER+'|'+material+'|'+id);
+    const bk = await subtle.importKey('raw', pw, 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await subtle.deriveBits({name:'PBKDF2', salt, iterations:ITER, hash:'SHA-256'}, bk, 512));
+    const encKey = await subtle.importKey('raw', bits.slice(0,32), {name:'AES-GCM'}, false, ['encrypt','decrypt']);
+    const macKey = await subtle.importKey('raw', bits.slice(32,64), {name:'HMAC',hash:'SHA-256'}, false, ['sign','verify']);
+    wipe(bits); wipe(pw);
+    return {encKey, macKey};
+  }
+  /* 站点封包密钥：只由 网站唯一识别码 + 本站专用常量 + 本文件随机 salt 派生。
+     专属解密码用它加密后才写进文件，因此只有本网站能取出，其他播放器 / 工具拿不到明文。 */
+  async function siteKek(salt){
+    const seed = await sha(TE.encode(PEPPER+'|'+SITE_ID+'|SITE-KEK|'+hex(salt)));
+    return subtle.importKey('raw', seed, {name:'AES-GCM'}, false, ['encrypt','decrypt']);
+  }
+  /* 站点指纹：固定值，内置于文件头，用于判定「这份文件是不是本网站加密的」 */
+  async function siteFingerprint(){ return hex(await sha(TE.encode(PEPPER+'|'+SITE_ID+'|SITE-TAG'))); }
+  async function passHash(pass, id){ return hex(await sha(TE.encode(PEPPER+'|'+SITE_ID+'|'+pass+'|'+id+'|verify'))); }
+
+  /* 只读文件头，用于解密前识别：先确认这是不是「本网站加密」的文件 */
+  async function peek(file){
+    if(file.size < 14) throw new FormatError('文件太小，不是有效的加密容器');
+    const p = new Uint8Array(await file.slice(0,9).arrayBuffer());
+    if(!eq(p.subarray(0,4), MAGIC)) throw new FormatError('不是本站加密文件（容器标识不匹配）');
+    if(p[4] !== VERSION) throw new FormatError('容器版本不受支持');
+    const headLen = readU32(p,5);
+    if(headLen < 2 || headLen > 65536 || 9+headLen > file.size) throw new FormatError('头部长度异常');
+    const hb = new Uint8Array(await file.slice(9, 9+headLen).arrayBuffer());
+    let head; try{ head = JSON.parse(TD.decode(hb)); }catch(e){ throw new FormatError('头部已损坏'); }
+    if(head.site !== SITE_ID || head.siteTag !== await siteFingerprint())
+      throw new FormatError('非本网站加密文件（网站唯一识别码不匹配）');
+    if(typeof head.vpSealed !== 'string' || typeof head.vpIv !== 'string')
+      throw new FormatError('缺少视频专属解密码封包，非本站完整容器');
+    return {head, headLen};
   }
 
-  // ---------- 原生压缩（无第三方依赖） ----------
-  function compressBytes(bytes) {
-    if (typeof CompressionStream === 'undefined') {
-      return Promise.resolve({ data: bytes, compressed: false });
+  /* 加密：双层密钥全部内置 —— 网站唯一识别码（固定）+ 本视频专属解密码（随机，加密封包） */
+  async function seal({file, watermark, sink, onProgress}){
+    if(!file || file.size < 1) throw new FormatError('请先选择一个非空视频');
+    if(onProgress) onProgress(0, file.size, '正在生成专属解密码并派生密钥…');
+    const id = genId(), pass = genPass(), salt = rnd(16), metaIv = rnd(12), vpIv = rnd(12);
+    /* ① 用站点封包密钥把「本视频专属解密码」加密后内置进文件，只有本站能取出 */
+    const kek = await siteKek(salt);
+    const vpSealed = new Uint8Array(await subtle.encrypt(
+      {name:'AES-GCM', iv:vpIv, additionalData:TE.encode('NMVE-SITE-KEY|'+SITE_ID+'|'+id), tagLength:128},
+      kek, TE.encode(pass)));
+    /* ② 数据密钥 = 网站识别码 + 本视频专属解密码 + 身份 ID + 随机 salt */
+    const {encKey, macKey} = await derive(SITE_ID+'|'+pass, id, salt);
+    const head = {
+      v:VERSION, site:SITE_ID, siteTag:await siteFingerprint(),
+      id, name:file.name, size:file.size, type:file.type||'video/mp4',
+      salt:b64(salt), metaIv:b64(metaIv), vpIv:b64(vpIv), vpSealed:b64(vpSealed),
+      chunkSize:CHUNK, createdAt:new Date().toISOString()
+    };
+    const headBytes = TE.encode(JSON.stringify(head));
+    const prefix = cat(MAGIC, new Uint8Array([VERSION]), u32(headBytes.length));
+    await sink.write(prefix);
+    await sink.write(headBytes);
+
+    const meta = {
+      id, site:SITE_ID, name:file.name, size:file.size, type:file.type||'video/mp4',
+      createdAt:head.createdAt, chunkSize:CHUNK, chunkCount:0,
+      passHash:await passHash(pass,id), wm:watermark||{enabled:false}, chunks:[], digest:''
+    };
+    const hashes = [];
+    let off = 0, i = 0;
+    while(off < file.size){
+      const end = Math.min(off+CHUNK, file.size);
+      const plain = new Uint8Array(await file.slice(off, end).arrayBuffer());
+      const iv = rnd(12);
+      const prev = i ? meta.chunks[i-1].h : hex(salt);
+      const aad = TE.encode('NMVE-BLOCK|'+id+'|'+i+'|'+prev);
+      const ct = new Uint8Array(await subtle.encrypt(
+        {name:'AES-GCM', iv, additionalData:aad, tagLength:128}, encKey, plain));
+      wipe(plain);
+      const h = hex(await sha(ct));
+      meta.chunks.push({n:ct.length, iv:b64(iv), h});
+      hashes.push(h);
+      await sink.write(cat(u32(ct.length), ct));
+      off = end; i++;
+      if(onProgress) onProgress(off, file.size, '第 '+i+' 块已加密并写入');
+      await yieldUI();
     }
-    try {
-      var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-      return new Response(stream).arrayBuffer().then(function (buf) {
-        return { data: new Uint8Array(buf), compressed: true };
-      });
-    } catch (e) {
-      return Promise.resolve({ data: bytes, compressed: false });
-    }
-  }
-  function decompressBytes(bytes) {
-    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Response(stream).arrayBuffer().then(function (buf) {
-      return new Uint8Array(buf);
-    });
-  }
-
-  // ---------- 生成链接 ----------
-  async function generateLink(dest, password) {
-    var json = JSON.stringify({ u: dest });
-    var data = new TextEncoder().encode(json);
-
-    var comp = await compressBytes(data);
-    data = comp.data;
-
-    var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
-    var key, saltOrKey, pwdMode, iterations;
-
-    if (password) {
-      pwdMode = true;
-      iterations = PBKDF2_ITER;
-      var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
-      key = await deriveKey(password, salt, iterations);
-      saltOrKey = salt;
-    } else {
-      pwdMode = false;
-      iterations = 0;
-      key = await crypto.subtle.generateKey(
-        { name: 'AES-GCM', length: 256 }, true, ['encrypt']
-      );
-      saltOrKey = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-    }
-
-    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, data));
-
-    var flags = (pwdMode ? 2 : 0) | (comp.compressed ? 1 : 0);
-    var payload = [
-      '1',                    // 版本
-      String(flags),          // 位0=压缩，位1=密码模式
-      String(iterations),     // PBKDF2 迭代数（无密码时为 0）
-      b64u(saltOrKey),        // 密码模式为 salt，否则为密钥
-      b64u(iv),
-      b64u(ct)
-    ].join('.');
-
-    return location.origin + location.pathname + '#' + payload;
-  }
-
-  // ---------- 解密链接 ----------
-  async function decryptPayload(payload, password) {
-    var pwdMode = (payload.flags & 2) !== 0;
-    var compressed = (payload.flags & 1) !== 0;
-
-    var key;
-    if (pwdMode) {
-      if (!password) throw new Error('NEED_PASSWORD');
-      key = await deriveKey(password, payload.saltOrKey, payload.iterations);
-    } else {
-      key = await crypto.subtle.importKey(
-        'raw', payload.saltOrKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
-      );
-    }
-
-    var data;
-    try {
-      data = new Uint8Array(
-        await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.iv }, key, payload.ct)
-      );
-    } catch (e) {
-      throw new Error(pwdMode ? 'WRONG_PASSWORD' : 'TAMPERED');
-    }
-
-    if (compressed) {
-      try { data = await decompressBytes(data); }
-      catch (e) { throw new Error('TAMPERED'); }
-    }
-
-    var obj;
-    try { obj = JSON.parse(new TextDecoder().decode(data)); }
-    catch (e) { throw new Error('TAMPERED'); }
-
-    if (!obj || typeof obj.u !== 'string' || !/^https?:\/\//i.test(obj.u)) {
-      throw new Error('TAMPERED');
-    }
-    return obj.u;
+    meta.chunkCount = meta.chunks.length;
+    meta.digest = hex(await sha(TE.encode(hashes.join('|'))));
+    const encMeta = new Uint8Array(await subtle.encrypt(
+      {name:'AES-GCM', iv:metaIv, additionalData:TE.encode('NMVE-META|'+id), tagLength:128},
+      encKey, TE.encode(JSON.stringify(meta))));
+    const mac = new Uint8Array(await subtle.sign('HMAC', macKey, cat(prefix, headBytes, encMeta)));
+    await sink.write(mac);
+    await sink.write(encMeta);
+    await sink.write(u32(encMeta.length));
+    await sink.close();
+    if(onProgress) onProgress(file.size, file.size, '加密完成');
+    return {id, pass, site:SITE_ID, head, meta, encMetaLen:encMeta.length};
   }
 
-  // ---------- 解析 URL 中的 payload ----------
-  function parseHash() {
-    var h = location.hash.slice(1);
-    if (!h) return null;
-    var parts = h.split('.');
-    if (parts.length !== 6 || parts[0] !== '1') return null;
-    try {
-      var flags = parseInt(parts[1], 10);
-      var iterations = parseInt(parts[2], 10);
-      if (!(flags >= 0 && flags <= 3)) return null;
-      if ((flags & 2) && (!(iterations > 0) || iterations > 5000000)) return null;
-      return {
-        flags: flags,
-        iterations: iterations,
-        saltOrKey: fromB64u(parts[3]),
-        iv: fromB64u(parts[4]),
-        ct: fromB64u(parts[5])
-      };
-    } catch (e) {
-      return null;
-    }
-  }
+  /* 解密：无需用户输入任何密码。
+     先用内置的网站唯一识别码确认文件来源，再自动取出内置的专属解密码，最后做四层完整性校验。
+     任何一步失败都会清空已还原的明文并抛出 TamperError（触发自毁）。 */
+  async function unseal({file, onProgress}){
+    let parts = [];
+    const fail = (m) => { for(const p of parts) wipe(p); parts = []; throw new TamperError(m); };
+    try{
+      const {head, headLen} = await peek(file);            // 已校验网站唯一识别码
+      const dataStart = 9 + headLen;
+      const tailU = new Uint8Array(await file.slice(file.size-4, file.size).arrayBuffer());
+      const metaLen = readU32(tailU,0);
+      const encMetaStart = file.size - 4 - metaLen;
+      const macStart = encMetaStart - 32;
+      if(metaLen < 1 || metaLen > 16*1024*1024 || macStart <= dataStart) fail('元数据区异常，文件可能被截断或追加');
+      const headBytesAll = new Uint8Array(await file.slice(0, dataStart).arrayBuffer());
+      const encMeta = new Uint8Array(await file.slice(encMetaStart, encMetaStart+metaLen).arrayBuffer());
+      const mac = new Uint8Array(await file.slice(macStart, macStart+32).arrayBuffer());
+      const salt = unb64(head.salt);
 
-  // ---------- 生成模式 ----------
-  function initCreate() {
-    genBtn.addEventListener('click', function () {
-      var raw = destInput.value.trim();
-      if (!raw) {
-        showResultMsg('请输入目标网址。', false);
-        return;
+      /* ① 只有本网站能用站点封包密钥取出这份视频的专属解密码 */
+      let pass;
+      try{
+        const kek = await siteKek(salt);
+        const pb = new Uint8Array(await subtle.decrypt(
+          {name:'AES-GCM', iv:unb64(head.vpIv), additionalData:TE.encode('NMVE-SITE-KEY|'+SITE_ID+'|'+head.id), tagLength:128},
+          kek, unb64(head.vpSealed)));
+        pass = TD.decode(pb); wipe(pb);
+      }catch(e){ fail('网站识别码校验失败：无法取出内置解密码，非本网站加密文件或文件已损坏'); }
+      if(!/^VP-[0-9A-F-]+$/.test(pass)) fail('内置解密码格式异常，文件已被修改');
+      /* ② 网站识别码 + 本视频专属解密码 → 数据密钥 */
+      const {encKey, macKey} = await derive(SITE_ID+'|'+pass, head.id, salt);
+
+      const ok = await subtle.verify('HMAC', macKey, mac, cat(headBytesAll, encMeta));
+      if(!ok) fail('头部签名校验失败：文件已被修改或非本网站生成');
+      let mb;
+      try{
+        mb = new Uint8Array(await subtle.decrypt(
+          {name:'AES-GCM', iv:unb64(head.metaIv), additionalData:TE.encode('NMVE-META|'+head.id), tagLength:128},
+          encKey, encMeta));
+      }catch(e){ fail('加密元数据认证失败'); }
+      let meta;
+      try{ meta = JSON.parse(TD.decode(mb)); }catch(e){ fail('元数据已损坏'); }
+      wipe(mb);
+      if(meta.site !== SITE_ID) fail('网站识别码与加密元数据不一致');
+      if(await passHash(pass, head.id) !== meta.passHash) fail('本视频专属解密码校验未通过');
+      if(meta.id !== head.id || meta.size !== head.size) fail('身份信息不一致，文件已被修改');
+      if(!Array.isArray(meta.chunks) || meta.chunks.length !== meta.chunkCount) fail('块索引与块数量不一致');
+
+      let cur = dataStart, i = 0; const hashes = [];
+      const totalBytes = macStart - dataStart;
+      while(cur < macStart){
+        if(cur+4 > macStart) fail('数据块长度字段越界');
+        const lu = new Uint8Array(await file.slice(cur, cur+4).arrayBuffer());
+        const len = readU32(lu,0); cur += 4;
+        if(len < 17 || len > head.chunkSize+64 || cur+len > macStart) fail('第 '+(i+1)+' 块长度异常');
+        const rec = meta.chunks[i];
+        if(!rec || rec.n !== len) fail('第 '+(i+1)+' 块与加密索引不一致（可能被增删）');
+        const ct = new Uint8Array(await file.slice(cur, cur+len).arrayBuffer()); cur += len;
+        const h = hex(await sha(ct));
+        if(h !== rec.h) fail('第 '+(i+1)+' 块指纹不匹配，检测到数据被修改');
+        const prev = i ? meta.chunks[i-1].h : hex(salt);
+        const aad = TE.encode('NMVE-BLOCK|'+meta.id+'|'+i+'|'+prev);
+        let plain;
+        try{
+          plain = new Uint8Array(await subtle.decrypt(
+            {name:'AES-GCM', iv:unb64(rec.iv), additionalData:aad, tagLength:128}, encKey, ct));
+        }catch(e){ fail('第 '+(i+1)+' 块 AES-GCM 认证失败（可能被替换或重排）'); }
+        wipe(ct);
+        hashes.push(rec.h);
+        parts.push(plain);
+        i++;
+        if(onProgress) onProgress(cur-dataStart, totalBytes, '第 '+i+'/'+meta.chunkCount+' 块校验通过');
+        await yieldUI();
       }
-      if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
-
-      var url;
-      try {
-        url = new URL(raw);
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('bad protocol');
-      } catch (e) {
-        showResultMsg('网址格式无效，仅支持 http / https。', false);
-        return;
-      }
-      raw = url.href;
-
-      var pwd = pwdInput.value;
-      genBtn.disabled = true;
-      genBtn.textContent = pwd ? '加密中（约 1–2 秒）…' : '加密中…';
-
-      generateLink(raw, pwd).then(function (link) {
-        shortUrlIn.value = link;
-        resultBox.classList.add('show');
-        resultMsg.textContent = '';
-        resultMsg.className = 'msg';
-        genBtn.disabled = false;
-        genBtn.textContent = '加密并生成链接';
-      }).catch(function () {
-        showResultMsg('生成失败，请重试。', false);
-        genBtn.disabled = false;
-        genBtn.textContent = '加密并生成链接';
-      });
-    });
-
-    copyBtn.addEventListener('click', function () {
-      shortUrlIn.select();
-      shortUrlIn.setSelectionRange(0, 99999);
-      navigator.clipboard.writeText(shortUrlIn.value).then(function () {
-        resultMsg.textContent = '已复制。';
-        resultMsg.className = 'msg ok';
-      }).catch(function () {
-        resultMsg.textContent = '复制失败，请手动选中复制。';
-        resultMsg.className = 'msg err';
-      });
-    });
-  }
-
-  function showResultMsg(text, ok) {
-    resultMsg.textContent = text;
-    resultMsg.className = 'msg ' + (ok ? 'ok' : 'err');
-  }
-
-  // ---------- 访问模式 ----------
-  function initVisit(payload) {
-    createView.classList.add('hidden');
-
-    var pwdMode = (payload.flags & 2) !== 0;
-
-    if (!pwdMode) {
-      // 无密码：直接解密并进入等待
-      decryptPayload(payload, '').then(function (dest) {
-        startWait(dest);
-      }).catch(function () {
-        showFatal('链接已损坏或被篡改。');
-      });
-      return;
+      if(cur !== macStart) fail('数据区存在多余或缺失的字节');
+      if(i !== meta.chunkCount) fail('数据块数量与索引不一致，文件可能被截断');
+      const d = hex(await sha(TE.encode(hashes.join('|'))));
+      if(d !== meta.digest) fail('全文件摘要不一致');
+      const blob = new Blob(parts, {type:meta.type || 'video/mp4'});
+      parts = [];
+      return {blob, meta, head, pass, site:SITE_ID};
+    }catch(e){
+      for(const p of parts) wipe(p); parts = [];
+      if(e instanceof TamperError) throw e;
+      throw new TamperError('校验过程异常：'+(e && e.message ? e.message : e));
     }
-
-    // 密码模式：显示门禁
-    gateView.classList.remove('hidden');
-
-    unlockBtn.addEventListener('click', function () {
-      var input = gatePwd.value;
-      if (!input) { gateMsg.textContent = '请输入密码。'; return; }
-
-      unlockBtn.disabled = true;
-      unlockBtn.textContent = '解密中…';
-      gateMsg.textContent = '';
-
-      decryptPayload(payload, input).then(function (dest) {
-        gateView.classList.add('hidden');
-        startWait(dest);
-      }).catch(function (err) {
-        gateMsg.textContent = err && err.message === 'WRONG_PASSWORD'
-          ? '密码不正确。'
-          : '链接已损坏或被篡改。';
-        unlockBtn.disabled = false;
-        unlockBtn.textContent = '验证';
-        gatePwd.value = '';
-        gatePwd.focus();
-      });
-    });
-
-    gatePwd.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') unlockBtn.click();
-    });
   }
 
-  function showFatal(text) {
-    createView.classList.remove('hidden');
-    var box = document.getElementById('result');
-    box.classList.add('show');
-    showResultMsg(text, false);
-  }
-
-  // ---------- 5 秒等待 ----------
-  function startWait(destUrl) {
-    if (!/^https?:\/\//i.test(destUrl)) {
-      showFatal('目标地址无效。');
-      return;
-    }
-    waitView.classList.remove('hidden');
-    destPreview.textContent = destUrl;
-
-    var remaining = WAIT_SECONDS;
-    countdownEl.textContent = remaining;
-
-    var timer = setInterval(function () {
-      remaining -= 1;
-      if (remaining > 0) {
-        countdownEl.textContent = remaining;
-      } else {
-        clearInterval(timer);
-        countdownEl.textContent = '即将跳转…';
-        countdownEl.classList.add('done');
-        location.replace(destUrl);
-      }
-    }, 1000);
-  }
-
-  // ---------- 菜单 ----------
-  function initMenu() {
-    dotsBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var open = menuPanel.hidden;
-      menuPanel.hidden = !open;
-      dotsBtn.setAttribute('aria-expanded', String(open));
-    });
-    document.addEventListener('click', function (e) {
-      if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== dotsBtn) {
-        menuPanel.hidden = true;
-        dotsBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !menuPanel.hidden) {
-        menuPanel.hidden = true;
-        dotsBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-  }
-
-  // ---------- 启动 ----------
-  initMenu();
-
-  var payload = parseHash();
-  if (payload) {
-    initVisit(payload);
-  } else {
-    if (location.hash.length > 1) {
-      // 有 hash 但解析失败，提示并回到生成界面
-      showFatal('链接格式无法识别或已损坏。');
-    }
-    initCreate();
-  }
+  return {seal, unseal, peek, genId, genPass, SITE_ID, CHUNK, ITER, TamperError, FormatError};
 })();
+/* ==================== CORE END ==================== */
+
+/* ==================== UI 层 ==================== */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtSize = n => n>=1073741824 ? (n/1073741824).toFixed(2)+' GB' : n>=1048576 ? (n/1048576).toFixed(1)+' MB' : n>=1024 ? (n/1024).toFixed(1)+' KB' : n+' B';
+function safeScroll(el, opts){ try{ if(el && el.scrollIntoView) el.scrollIntoView(opts); else if(window.scrollTo) window.scrollTo(opts); }catch(e){} }
+
+const S = {
+  mode:'encrypt', fileE:null, fileD:null, busy:false,
+  encUrl:null, decUrl:null, decBlob:null,
+  wm:{enabled:true, text:'牛马视频加密 · 仅供授权观看', color:'#ffffff', pos:'bottom-right'},
+  sinkKind:'blob'
+};
+
+function toast(msg, bad){
+  const t=$('#toast'); t.textContent=msg; t.className='toast on'+(bad?' bad':'');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.className='toast',2600);
+}
+function log(sel, msg, kind){
+  const el=$(sel); const d=document.createElement('div'); d.className=kind||'info';
+  d.textContent=(kind==='ok'?'✓ ':kind==='bad'?'✕ ':'· ')+msg;
+  el.appendChild(d); el.scrollTop=el.scrollHeight;
+  while(el.children.length>60) el.removeChild(el.firstChild);
+}
+function setProgress(prefix, pct, phase){
+  $('#'+prefix+'Bar').style.width=Math.max(0,Math.min(100,pct))+'%';
+  $('#'+prefix+'Pct').textContent=Math.round(pct)+'%';
+  if(phase) $('#'+prefix+'Phase').textContent=phase;
+}
+function setBusy(b){
+  S.busy=b;
+  const blocked = !(window.crypto && window.crypto.subtle);
+  $('#btnEnc').disabled=b||blocked; $('#btnDec').disabled=b||blocked;
+  $('#btnEnc').textContent = b ? '⏳ 正在处理，请勿关闭页面…' : '🔒  生成加密视频（.nmv）';
+  $('#btnDec').textContent = b ? '⏳ 正在校验与解密…' : '🔓  校验并解密（无需密码）';
+}
+function cleanUrl(kind){
+  if(S[kind]){ try{URL.revokeObjectURL(S[kind]);}catch(e){} S[kind]=null; }
+}
+
+/* ---------- 水印控件 ---------- */
+function renderWm(){
+  const w=S.wm;
+  $('#wmCfg').classList.toggle('off', !w.enabled);
+  $('#wmPreviewLayer').dataset.pos=w.pos;
+  $('#wmPreviewText').textContent=w.text||' ';
+  $('#wmPreviewLayer').querySelector('.wm-inner').style.color=w.color;
+  $('#wmColorVal').textContent=w.color.toUpperCase();
+  $$('#posGrid button').forEach(b=>b.classList.toggle('on', b.dataset.pos===w.pos));
+}
+$('#wmOn').addEventListener('change', e=>{ S.wm.enabled=e.target.checked; renderWm(); });
+$('#wmText').addEventListener('input', e=>{ S.wm.text=e.target.value; renderWm(); });
+$('#wmColor').addEventListener('input', e=>{ S.wm.color=e.target.value; renderWm(); });
+$$('#posGrid button').forEach(b=>b.addEventListener('click',()=>{S.wm.pos=b.dataset.pos;renderWm();}));
+renderWm();
+
+/* 全局时钟：水印下方实时时间（时:分:秒） */
+function tick(){
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  const s=p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  $$('.wm-time').forEach(el=>el.textContent=s);
+}
+tick(); setInterval(tick,1000);
+
+/* ---------- 文件选择 ---------- */
+function bindDrop(dropSel, inputSel, onFile){
+  const d=$(dropSel), i=$(inputSel);
+  d.addEventListener('click',()=>i.click());
+  i.addEventListener('change',()=>{ if(i.files[0]) onFile(i.files[0]); });
+  ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
+  ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
+  d.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) onFile(f); });
+}
+bindDrop('#dropEnc','#fileEnc', f=>{
+  S.fileE=f;
+  $('#fnEnc').textContent=f.name;
+  $('#fsEnc').textContent=fmtSize(f.size)+' · '+(f.type||'未知格式');
+  $('#infoEnc').style.display='flex';
+  $('#encResult').className='result card'; $('#encResult').innerHTML='';
+  log('#encLog','已选择：'+f.name+'（'+fmtSize(f.size)+'）');
+});
+bindDrop('#dropDec','#fileDec', async f=>{
+  S.fileD=f;
+  $('#fnDec').textContent=f.name;
+  $('#fsDec').textContent=fmtSize(f.size);
+  $('#infoDec').style.display='flex';
+  $('#decResult').className='result card'; $('#decResult').innerHTML='';
+  $('#peekBox').innerHTML='';
+  try{
+    const {head}=await NMV.peek(f);
+    $('#peekBox').innerHTML='<div class="alert good">✅ <b>网站识别码匹配</b> · 已确认由牛马视频加密生成<br>'+
+      '<span class="mono tiny">'+esc(head.site)+'</span><br>'+
+      '<span class="mono">'+esc(head.id)+'</span><br>'+
+      '<span class="tiny">原始文件：'+esc(head.name)+' · '+fmtSize(head.size)+' · 生成于 '+esc(head.createdAt.slice(0,10))+'</span><br>'+
+      '<span class="tiny">专属解密码已加密内置，解密时本站自动提取，无需输入任何密码</span></div>';
+    log('#decLog','网站识别码匹配：'+head.site,'ok');
+    log('#decLog','视频身份 ID：'+head.id,'ok');
+  }catch(e){
+    $('#peekBox').innerHTML='<div class="alert bad">⚠️ '+esc(e.message)+'</div>';
+    log('#decLog',e.message,'bad');
+  }
+});
+$('#clearEnc').addEventListener('click',()=>{S.fileE=null;$('#fileEnc').value='';$('#infoEnc').style.display='none';});
+$('#clearDec').addEventListener('click',()=>{S.fileD=null;$('#fileDec').value='';$('#infoDec').style.display='none';$('#peekBox').innerHTML='';});
+/* 网站唯一识别码：全站固定值，直接展示在两张说明卡片里 */
+$('#siteIdShow').textContent = NMV.SITE_ID;
+$('#siteIdShow2').textContent = NMV.SITE_ID;
+
+/* ---------- 输出通道：优先流式存盘，降级内存 Blob ---------- */
+async function makeSink(suggestedName){
+  const s = {kind:'blob', result:null, parts:null};
+  if(window.showSaveFilePicker){
+    try{
+      const h=await window.showSaveFilePicker({
+        suggestedName,
+        types:[{description:'牛马加密视频 (.nmv)',accept:{'application/octet-stream':['.nmv']}}]
+      });
+      const w=await h.createWritable();
+      s.kind='fs';
+      s.write = u => w.write(u);
+      s.close = async()=>{ await w.close(); };
+      s.abort = async()=>{ try{ await w.abort(); }catch(e){} };
+      return s;
+    }catch(e){ if(e && e.name==='AbortError') throw e; }
+  }
+  const parts=[]; s.parts=parts;
+  s.write = async u => { parts.push(new Blob([u])); };
+  s.close = async()=>{ s.result=new Blob(parts,{type:'application/octet-stream'}); parts.length=0; return s.result; };
+  s.abort = async()=>{ parts.length=0; };
+  return s;
+}
+function baseName(n){ const i=n.lastIndexOf('.'); return (i>0?n.slice(0,i):n).replace(/[\\/:*?"<>|]/g,'_'); }
+
+/* ---------- 加密 ---------- */
+$('#btnEnc').addEventListener('click', async ()=>{
+  if(S.busy) return;
+  if(!S.fileE){ toast('请先选择要加密的视频',true); return; }
+  setBusy(true); setProgress('enc',0,'准备中');
+  $('#encLog').innerHTML=''; $('#encResult').className='result card'; $('#encResult').innerHTML='';
+  cleanUrl('encUrl');
+  let sink=null;
+  try{
+    log('#encLog','开始 · 目标文件 '+S.fileE.name+'（'+fmtSize(S.fileE.size)+'）');
+    sink=await makeSink(baseName(S.fileE.name)+'.nmv');
+    S.sinkKind=sink.kind;
+    $('#sinkHint').textContent = sink.kind==='fs'
+      ? '当前为「流式写盘」：边加密边写入本地文件，内存占用恒定，支持 1GB 以上大文件。'
+      : '当前浏览器不支持流式存盘，采用分片缓存模式；超大文件建议使用 Chrome / Edge。';
+    log('#encLog', sink.kind==='fs' ? '已打开本地保存通道（流式写盘）' : '使用分片缓存通道，完成后提供下载','info');
+    const t0=Date.now();
+    const res=await NMV.seal({
+      file:S.fileE, watermark:S.wm, sink,
+      onProgress:(done,total,phase)=>{
+        setProgress('enc', total?done/total*100:0, phase);
+        if(done===0) log('#encLog',phase);
+      }
+    });
+    log('#encLog','网站唯一识别码已内置：'+res.site,'ok');
+    log('#encLog','本视频专属解密码 '+res.pass+' 已加密内置','ok');
+    log('#encLog','身份 ID：'+res.id,'ok');
+    log('#encLog','共 '+res.meta.chunkCount+' 个数据块，逐块独立 IV + GCM 认证标签','ok');
+    log('#encLog','头部 HMAC 签名 / 加密元数据 / 全文件摘要已写入','ok');
+    log('#encLog','加密完成，用时 '+((Date.now()-t0)/1000).toFixed(1)+'s','ok');
+    const blob = (sink.kind==='blob') ? sink.result : null;
+    sink=null;
+    showEncResult(res, blob);
+  }catch(e){
+    if(sink) await sink.abort();
+    if(e && e.name==='AbortError'){ log('#encLog','已取消保存','info'); setProgress('enc',0,'已取消'); }
+    else { log('#encLog','失败：'+(e.message||e),'bad'); toast('加密失败：'+(e.message||e),true); }
+  }finally{ setBusy(false); }
+});
+
+function showEncResult(res, blob){
+  cleanUrl('encUrl');
+  let dl='';
+  if(blob){
+    S.encUrl=URL.createObjectURL(blob);
+    dl='<a class="btn primary big" href="'+S.encUrl+'" download="'+esc(baseName(res.head.name)+'.nmv')+'">⬇️ &nbsp;下载加密视频（'+esc(fmtSize(blob.size))+'）</a>';
+  }
+  $('#encResult').innerHTML=
+    '<div class="sec-title"><span class="n">✓</span> 加密完成</div>'+
+    '<div class="alert good">文件已内置：网站唯一识别码、本视频专属解密码（加密封存）、视频身份 ID、防篡改签名与水印配置。<b>解密时本站自动提取，不用输入密码。</b></div>'+
+    '<div class="kv"><span>网站唯一识别码（固定 · 内置）</span><b class="mono">'+esc(res.site)+'</b></div>'+
+    '<div class="kv"><span>视频身份 ID（随机 · 内置）</span><b class="mono">'+esc(res.id)+'</b></div>'+
+    '<div class="kv"><span>数据块 / 分块大小</span><b class="mono">'+res.meta.chunkCount+' 块 × '+fmtSize(NMV.CHUNK)+'</b></div>'+
+    '<div class="kv"><span>原始大小</span><b class="mono">'+esc(fmtSize(res.head.size))+'</b></div>'+
+    '<div class="kv"><span>水印</span><b>'+(res.meta.wm.enabled?esc(res.meta.wm.text)+' · '+esc(res.meta.wm.pos):'未启用')+'</b></div>'+
+    '<div style="margin-top:16px" class="tiny">本视频专属解密码（随机生成 · 已加密内置在文件中）</div>'+
+    '<div class="codebig">'+esc(res.pass)+'</div>'+
+    '<button class="btn big" id="copyCode">📋 &nbsp;复制专属解密码（留档用）</button>'+
+    (blob?dl:'<div class="alert good">💾 已通过「保存到本地」直接写入磁盘，无需再次下载。</div>')+
+    '<div class="alert warn">🔒 解密码已随文件加密内置，<b>不需要保存、也不会丢</b>；但它只有本网站能取出，其他播放器 / 工具拿到文件也解不开。切到 <b>解密模式</b> 选择这个 .nmv 即可自动还原。</div>';
+  $('#encResult').className='result card show';
+  $('#copyCode').addEventListener('click',()=>copy(res.pass));
+  safeScroll($('#encResult'),{behavior:'smooth',block:'center'});
+}
+
+/* ---------- 解密 ---------- */
+$('#btnDec').addEventListener('click', async ()=>{
+  if(S.busy) return;
+  if(!S.fileD){ toast('请先选择 .nmv 加密文件',true); return; }
+  setBusy(true); setProgress('dec',0,'准备中');
+  $('#decLog').innerHTML=''; $('#decResult').className='result card'; $('#decResult').innerHTML='';
+  hidePlayer();
+  try{
+    const {head}=await NMV.peek(S.fileD);
+    log('#decLog','容器魔数 / 版本校验通过','ok');
+    log('#decLog','网站唯一识别码匹配：'+head.site,'ok');
+    log('#decLog','视频身份 ID：'+head.id,'ok');
+    log('#decLog','正在自动取出内置解密码并派生密钥（PBKDF2 '+NMV.ITER.toLocaleString()+' 轮）…');
+    const t0=Date.now();
+    const out=await NMV.unseal({
+      file:S.fileD,
+      onProgress:(done,total,phase)=>{
+        setProgress('dec', total?done/total*100:0, phase);
+        if(/块校验通过$/.test(phase)){
+          const m=phase.match(/^第 (\d+)\//);
+          if(m && (Number(m[1])===1 || Number(m[1])%8===0)) log('#decLog',phase,'ok');
+        }
+      }
+    });
+    log('#decLog','已自动提取本视频专属解密码：'+out.pass,'ok');
+    log('#decLog','全文件摘要一致 → 未检测到任何修改','ok');
+    log('#decLog','还原完成，用时 '+((Date.now()-t0)/1000).toFixed(1)+'s','ok');
+    setProgress('dec',100,'校验通过 · 已还原');
+    showDecResult(out);
+  }catch(e){
+    const reason=(e && e.message)?e.message:'未知校验错误';
+    log('#decLog',reason,'bad');
+    selfDestruct(reason);
+  }finally{ setBusy(false); }
+});
+
+function hidePlayer(){
+  const v=$('#player');
+  if(v){ v.pause(); v.removeAttribute('src'); v.load(); }
+  cleanUrl('decUrl'); S.decBlob=null;
+  const pw=document.querySelector('.playerwrap'); if(pw) pw.style.display='none';
+}
+function selfDestruct(reason){
+  hidePlayer();
+  S.fileD=null; $('#fileDec').value=''; $('#infoDec').style.display='none'; $('#peekBox').innerHTML='';
+  $('#decResult').className='result card show';
+  $('#decResult').innerHTML='<div class="sec-title" style="color:var(--danger)"><span class="n" style="background:rgba(255,92,114,.14);color:var(--danger);border-color:rgba(255,92,114,.3)">!</span> 检测到异常 · 已自动摧毁</div>'+
+    '<div class="alert bad"><b>'+esc(reason)+'</b><br><br>安全策略已执行：已还原到内存中的明文数据全部清零、播放地址已撤销、临时文件引用已清除，本站不会输出任何被篡改的内容。</div>'+
+    '<div class="tiny">可能原因：非本网站加密文件、网站识别码不匹配、专属解密码封包被改动、文件被修改 / 截断 / 追加、块被替换或重排。请重新选择原始加密文件再试。</div>';
+  setProgress('dec',0,'已终止 · 数据已销毁');
+  toast('已执行自毁：临时明文与播放地址已清除',true);
+  safeScroll($('#decResult'),{behavior:'smooth',block:'center'});
+}
+function showDecResult(out){
+  const {blob, meta}=out;
+  hidePlayer();
+  S.decBlob=blob; S.decUrl=URL.createObjectURL(blob);
+  const wm=meta.wm||{enabled:false};
+  $('#decResult').innerHTML=
+    '<div class="sec-title"><span class="n">✓</span> 校验通过 · 视频已还原</div>'+
+    '<div class="alert good">网站识别码匹配，内置专属解密码已自动提取。四层完整性校验全部通过：头部 HMAC 签名 · 加密元数据 GCM · 逐块指纹与块链认证 · 全文件摘要。文件未被修改。</div>'+
+    '<div class="kv"><span>网站唯一识别码（固定）</span><b class="mono">'+esc(NMV.SITE_ID)+'</b></div>'+
+    '<div class="kv"><span>专属解密码（本站自动提取）</span><b class="mono">'+esc(out.pass)+'</b></div>'+
+    '<div class="kv"><span>视频身份 ID</span><b class="mono">'+esc(meta.id)+'</b></div>'+
+    '<div class="kv"><span>原始文件</span><b>'+esc(meta.name)+'</b></div>'+
+    '<div class="kv"><span>大小 / 块数</span><b class="mono">'+esc(fmtSize(blob.size))+' · '+meta.chunkCount+' 块</b></div>'+
+    '<div class="kv"><span>水印</span><b>'+(wm.enabled?esc(wm.text)+' · '+esc(wm.pos):'未启用')+'</b></div>'+
+    '<div class="playerwrap" id="playerWrap"><video id="player" controls playsinline></video>'+
+      (wm.enabled?'<div class="wm-layer" id="wmLayer" data-pos="'+esc(wm.pos)+'"><div class="wm-inner" style="color:'+esc(wm.color)+'"><div class="wm-text">'+esc(wm.text)+'</div><div class="wm-time">00:00:00</div></div></div>':'')+
+    '</div>'+
+    '<div class="row" style="margin-top:14px">'+
+      '<a class="btn primary" style="flex:1" id="dlDec" href="'+S.decUrl+'" download="'+esc(meta.name)+'">⬇️ &nbsp;下载原视频</a>'+
+      '<button class="btn" id="playBtn">▶️ &nbsp;在线观看</button>'+
+    '</div>'+
+    '<div class="tiny" style="margin-top:10px">在线观看时水印由本站播放器叠加（含实时时间），下载得到的是未经改动的原始视频文件。</div>';
+  $('#decResult').className='result card show';
+  const v=$('#player'); v.src=S.decUrl;
+  $('#playerWrap').style.display='block';
+  $('#playBtn').addEventListener('click',()=>{ safeScroll(v,{behavior:'smooth',block:'center'}); v.play().catch(()=>{}); });
+  tick();
+  safeScroll($('#decResult'),{behavior:'smooth',block:'center'});
+}
+
+/* ---------- 复制 ---------- */
+async function copy(t){
+  try{ await navigator.clipboard.writeText(t); toast('已复制到剪贴板'); }
+  catch(e){
+    const a=document.createElement('textarea'); a.value=t; a.style.position='fixed'; a.style.opacity='0';
+    document.body.appendChild(a); a.select();
+    try{document.execCommand('copy');toast('已复制到剪贴板');}catch(x){toast('复制失败，请手动选中复制',true);}
+    a.remove();
+  }
+}
+
+/* ---------- 模式 / 菜单 / 弹窗 ---------- */
+function setMode(m){
+  S.mode=m;
+  $('#modeEncrypt').style.display = m==='encrypt'?'':'none';
+  $('#modeDecrypt').style.display = m==='decrypt'?'':'none';
+  $('#heroTitle').innerHTML = m==='encrypt'?'给视频 <em>上一把锁</em>':'把视频 <em>安全取回</em>';
+  $('#heroSub').textContent = m==='encrypt'
+    ? 'AES-256-GCM 分块加密 · 网站唯一识别码 + 每视频专属解密码全部内置 · 篡改即自毁'
+    : '自动识别网站识别码 + 提取内置解密码 · 四层完整性检查 · 在线观看或下载原片';
+  $$('[data-mode]').forEach(b=>b.classList.toggle('on', b.dataset.mode===m));
+  closeAll(); safeScroll(null,{top:0,behavior:'smooth'});
+}
+$$('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+$('#btnDrawer').addEventListener('click',()=>{ $('#drawer').classList.add('on'); $('#mask').classList.add('on'); $('#moreMenu').classList.remove('on'); });
+$('#btnMore').addEventListener('click',e=>{ e.stopPropagation(); $('#moreMenu').classList.toggle('on'); });
+$('#mask').addEventListener('click',closeAll);
+document.addEventListener('click',e=>{ if(!e.target.closest('#moreMenu') && !e.target.closest('#btnMore')) $('#moreMenu').classList.remove('on'); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeAll(); });
+function closeAll(){
+  $('#drawer').classList.remove('on'); $('#mask').classList.remove('on');
+  $('#moreMenu').classList.remove('on'); $('#modal').classList.remove('on');
+}
+$('#mClose').addEventListener('click',closeAll);
+
+const FAQ=[
+ ['使用什么加密技术？','采用 <b>AES-256-GCM</b> 认证加密（浏览器原生 Web Crypto API），并采用<b>双层内置密钥</b>：① 网站唯一识别码（全站固定常量）；② 每个视频随机生成的专属解密码。数据密钥由 <b>PBKDF2-HMAC-SHA256 · 250,000 轮</b>，叠加识别码 + 解密码 + 视频身份 ID + 16 字节随机 salt 共同派生，得到 256 位加密密钥与独立的 HMAC 签名密钥。视频按 <b>4MB 分块</b> 处理，每块独立随机 12 字节 IV 与 128 位认证标签，因此可流式处理 1GB 以上大文件，内存占用恒定。'],
+ ['视频身份 ID 和识别码是什么？','三者分工不同，<b>两把钥匙都内置在文件里</b>：<br><b>网站唯一识别码</b>：全站唯一、固定不变、不随机，明文内置于每个文件。它的作用是识别「这份文件是不是本网站加密的」，并参与密钥派生——它不是某个视频的密码。<br><b>视频专属解密码</b>：每个视频加密时随机生成、互不重复，是这一个视频真正的解密钥。它用站点封包密钥加密后内置在文件里，<b>只有本网站能取出</b>，用户不用输入、不用记忆；加密完成后可复制留档。<br><b>视频身份 ID</b>：每次随机生成（NMVE-XXXX-…），明文写入文件头，绑定密钥、防止文件被替换。<br>普通播放器与第三方工具既识别不了 .nmv 容器，也取不出加密内置的解密码，因此只有本网站能解密。'],
+ ['本网站是否内置防修改？有什么用？','<b>内置，而且是四层。</b>① 文件头 HMAC-SHA256 签名，覆盖头部（含网站识别码与解密码封包）与加密元数据；② 加密元数据本身受 AES-GCM 保护，内含每块密文的 SHA-256 指纹、块数、水印配置与全文件摘要；③ 每一块解密时都要通过 GCM 认证标签 + 指纹校验，且用「上一块哈希」做块链绑定，无法替换、删除或调换顺序；④ 全部块还原后重算全文件摘要比对。<br>任何 1 个字节的改动（改识别码、改解密码封包、改水印、截断、追加、替换片段）都会立刻被发现，随即触发 <b>自毁</b>：清零已还原的明文、撤销播放地址、清空临时引用，绝不吐出被篡改的内容。'],
+ ['还有什么技术预防破解？','除了上面的四层校验，还有：每文件随机 salt + 每块独立随机 IV，杜绝彩虹表与重放；<b>站点专用派生常量与 .nmv 专用容器</b>，非本站实现无法完成站点识别与取钥；高迭代 PBKDF2 抬高暴力破解成本；专属解密码不以明文落盘、只在内存短暂停留，出错立即清零；容器魔数 / 版本 / 站点指纹三重校验，非本网站文件直接拒收；<b>动态实时水印</b>（自定义文字 + 每秒跳动的时:分:秒）提升录屏溯源能力；全程本地运行，没有服务端与传输链路，也就没有中间泄露面。<br><span class="tiny">说明：这是纯前端页面，能做到的是「格式与密钥绑定」——其他播放器 / 通用工具打不开；若有人拿到网页源码并照抄实现，不属于本工具能阻挡的范围。</span>'],
+ ['视频会上传到服务器吗？','<b>不会，一个字节都不会。</b>本网站是纯静态前端页面，加密、解密、校验、播放全部在你自己的浏览器里用 Web Crypto API 完成，没有任何上传接口、账号体系或数据收集。文件不经过网络、不落服务器、不写云端，关掉页面内存即释放。你可以断网使用，也可以把本页保存到本地离线打开。']
+];
+$('#faqList').innerHTML=FAQ.map((f,i)=>'<details><summary>'+(i+1)+'. '+esc(f[0])+'</summary><div class="body">'+f[1]+'</div></details>').join('');
+
+const ABOUT='<p><b>牛马视频加密</b> 是一个完全跑在浏览器里的本地视频加密工具。上传视频 → 选水印 → 一键生成 <span class="mono">.nmv</span>。文件里内置两把钥匙：全站唯一、永不改变的<b>网站识别码</b>，以及每个视频随机生成、只属于这个视频的<b>专属解密码</b>。解密时本站自动认文件、自动取钥匙，<b>不用输入任何密码</b>；其他播放器 / 工具拿不到解密码，也就打不开。</p>'+
+ '<p>我们的想法很简单：<b>牛马辛苦拍的片，不该裸奔。</b> 不管是给客户看的样片、内部资料，还是不想被随手转发的原创内容，都值得一把锁。</p>'+
+ '<h4>核心能力</h4><ul>'+
+ '<li>AES-256-GCM 分块认证加密，支持 1GB 以上大文件与流式写盘</li>'+
+ '<li>网站唯一识别码（固定、内置、用于识别文件来源）+ 每视频随机专属解密码（加密内置、本站自动提取）</li>'+
+ '<li>随机视频身份 ID；头部签名 / 元数据加密 / 块指纹与块链 / 全文件摘要，四层防篡改 + 篡改自毁</li>'+
+ '<li>自定义水印：文字、颜色、九宫格位置、下方自带实时时间</li>'+
+ '<li>加密 / 解密双模式，解密无需密码，在线观看与下载</li>'+
+ '<li>100% 本地，无账号、无上传、无埋点，可离线使用</li></ul>'+
+ '<h4>小提示</h4><p>水印是本站播放器叠加呈现的动态水印，配置随文件加密保存，不改动原视频像素——这正是 1GB+ 视频也能在浏览器里快速完成的原因。下载得到的是未经改动的原始视频。</p>'+
+ '<p class="tiny">技术栈：原生 HTML / CSS / JavaScript · Web Crypto API · File System Access API（可选降级）</p>';
+const CHANGELOG='<h4>v1.1.0 · 2026-12-03 · 双层内置密钥</h4><ul>'+
+ '<li>改为双层内置密钥：网站唯一识别码全站固定、不变、不随机；每个视频随机生成专属解密码并加密内置</li>'+
+ '<li>解密不再需要输入任何密码：本站先用站点识别码确认文件来源，再自动取出内置解密码</li>'+
+ '<li>新增站点指纹与站点封包密钥，非本网站加密文件直接拒收，第三方工具无法取出解密码</li>'+
+ '<li>加密结果展示本视频专属解密码（可复制留档），解密结果展示自动提取结果</li>'+
+ '<li>网站问题、网站介绍、更新日志同步更新</li></ul>'+
+ '<h4>v1.0.0 · 2026-12-03 · 正式版</h4><ul>'+
+ '<li>新增 AES-256-GCM 分块加密，4MB 分块 + 独立 IV / 认证标签，支持 1GB 以上大文件</li>'+
+ '<li>新增 File System Access 流式写盘通道，内存占用恒定；不支持时自动降级为完成后下载</li>'+
+ '<li>新增随机视频身份 ID 与 PBKDF2 250,000 轮密钥派生</li>'+
+ '<li>新增四层完整性校验：头部 HMAC-SHA256、加密元数据 GCM、逐块指纹 + 块链 AAD、全文件摘要</li>'+
+ '<li>新增篡改自毁：清零明文、撤销播放地址、终止输出</li>'+
+ '<li>新增自定义水印：文字 / 颜色 / 九宫格位置 / 实时时间叠加</li>'+
+ '<li>新增加密 / 解密双模式、在线观看、原片下载</li>'+
+ '<li>新增网站问题、网站介绍、网站更新日志</li></ul>'+
+ '<h4>v0.9.2 · 2026-11-28 · 内测</h4><ul><li>优化 PBKDF2 派生阶段的进度反馈与主线程让出</li><li>修复超大文件分片缓存的内存占用问题</li><li>补充容器魔数与版本校验</li></ul>'+
+ '<h4>v0.9.0 · 2026-11-20 · 内测首发</h4><ul><li>完成基础加解密与水印原型</li><li>确定 .nmv 自定义容器格式</li></ul>';
+const MODALS={
+  about:['网站介绍','关于牛马视频加密',ABOUT],
+  changelog:['网站更新日志','版本记录 · v1.1.0',CHANGELOG]
+};
+$$('[data-open]').forEach(b=>b.addEventListener('click',()=>{
+  const m=MODALS[b.dataset.open]; if(!m)return;
+  $('#mTitle').textContent=m[0]; $('#mSub').textContent=m[1]; $('#mBody').innerHTML=m[2];
+  $('#moreMenu').classList.remove('on'); $('#mask').classList.add('on'); $('#modal').classList.add('on');
+}));
+
+/* ---------- 启动检查 ---------- */
+if(!window.crypto || !window.crypto.subtle){
+  $('#warnbar').style.display='block';
+  $('#btnEnc').disabled=true; $('#btnDec').disabled=true;
+}
+if(window.showSaveFilePicker){
+  $('#sinkHint').textContent='将调用浏览器的「保存到本地」对话框，边加密边写盘；内存占用恒定，适合 1GB 以上大文件。';
+}
+$$('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==='encrypt'));
 </script>
 </body>
 </html>
